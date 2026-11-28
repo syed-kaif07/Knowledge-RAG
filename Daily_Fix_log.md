@@ -70,3 +70,5 @@ No dependency on NVIDIA
 Failure of Groq might happen so if Groq fails system will automatically fallback to BM25 search.
 
 modified : generation.py, config.py
+
+27-NOV-2026 - 'Migrated UI from Streamlit to HTML,CSS,Javascript and FastApi'
