@@ -87,6 +87,7 @@ def chat_endpoint(req: QueryRequest):
             "status": "refusal",
             "grounded": False,
             "reason": block_reason,
+            "provider": "guardrail",
             "sources": [],
             "evaluation": None,
             "mode": mode,
@@ -142,6 +143,7 @@ def chat_endpoint(req: QueryRequest):
                 "status": "not_found",
                 "grounded": False,
                 "reason": "relevance_gate",
+                "provider": "guardrail",
                 "sources": [],
                 "evaluation": None,
                 "mode": mode,
@@ -153,9 +155,10 @@ def chat_endpoint(req: QueryRequest):
         )
 
     # 4. LLM Generation
+    provider = "nvidia"
     if docs:
         try:
-            answer = generate_answer(processed_query, docs)
+            answer, provider = generate_answer(processed_query, docs, return_provider=True)
         except Exception as e:
             error_info = log_api_error("Answer Generation", e, query=processed_query)
 
@@ -182,6 +185,7 @@ def chat_endpoint(req: QueryRequest):
                 _ragas_session_history.append({
                     "query": processed_query,
                     "latency_ms": latency_ms,
+                    "provider": provider,
                     **ragas_scores
                 })
         except Exception as eval_err:
@@ -192,6 +196,7 @@ def chat_endpoint(req: QueryRequest):
         "status": status,
         "grounded": grounded,
         "reason": reason,
+        "provider": provider,
         "sources": sources,
         "evaluation": ragas_scores,
         "mode": mode,

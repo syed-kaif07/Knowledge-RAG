@@ -27,5 +27,6 @@ EXPOSE 8000
 # Healthcheck with startup grace period
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl --fail http://localhost:8000/api/status || exit 1
+
 # Start the FastAPI application via Uvicorn
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]

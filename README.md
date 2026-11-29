@@ -1,62 +1,54 @@
 # Knowledge RAG
 
-A fast, accurate RAG system for querying AI and machine learning research papers using NVIDIA NIM models, hybrid search (MongoDB Atlas Vector Search + BM25), Cohere reranking, LlamaParse markdown indexing, and live RAGAS evaluation.
-
----
-
-## Problem
-Reading and synthesizing machine learning research papers takes hours of tedious effort. When you turn to typical AI chatbots for quick answers, they often scramble complex tables, miss key math formulas, or confidently invent facts you have to double-check anyway. You end up having to read the whole paper manually because you simply cannot trust whether the AI is telling the truth.
-
-## Solution
-I built Knowledge RAG to create a research partner you can actually trust. It preserves the original structure of papers so tables and equations don't get lost, uses a blend of keyword and semantic search to pull the exact right passages, and grades its own answers on the fly—showing you live scores for accuracy and grounding so you never have to second-guess the findings.
-
-## Current Bottlenecks & Areas to Improve
-No system is perfect, and here are the honest trade-offs and areas currently being worked on:
-
-1. **Live Evaluation Delay:** Running real-time grading with RAGAS on every single question adds about 5–8 seconds of waiting time, because an evaluator AI has to carefully inspect the answer before it finishes.
-2. **Connecting Dots Across Multiple Papers:** The system is great at finding facts inside specific papers, but answering complex questions that require piecing together clues scattered across several different papers at once can still challenge a single search pass.
-3. **Scaling Beyond Dozens of Papers:** Keyword search indices are currently stored as local files (`.pkl`), which runs blazing fast for tens of papers, but will need a dedicated search database once the library grows into thousands of documents.
-4. **Initial Processing Time:** Converting heavy PDFs into clean markdown via LlamaParse preserves tables and math beautifully, but the initial conversion takes noticeable time and relies on an external API.
+Production-grade Retrieval-Augmented Generation (RAG) system for querying AI and machine learning research papers. Features dual ingestion pipelines (LlamaParse markdown + PyPDF), hybrid search (ChromaDB vector search + BM25 keyword search), Cohere reranking, a 3-tier guardrail system (relevance gating, prompt isolation, citation validation), Groq LLM failover, and live RAGAS evaluation.
 
 ---
 
 ## Key Highlights
 
-- **Dual Ingestion Pipelines**:
-  - **LlamaParse Pipeline**: Converts PDFs into Markdown to preserve complex tables, equations, and code. Employs `MarkdownHeaderTextSplitter` + recursive token chunking.
-  - **PyPDF Pipeline**: Fast, page-based parsing with recursive character splitting.
-- **Isolated Vector & Sparse Indices**:
-  - PyPDF index stored in MongoDB Atlas & `bm25.pkl`.
-  - LlamaParse index stored in `chroma_db_llamaparse/` & `bm25_llamaparse.pkl`.
-  - Seamless index switching directly from the sidebar.
-- **Advanced Retrieval & Reranking**:
-  - **Hybrid Search**: Fuses dense semantic search (MongoDB Atlas Vector Search) with sparse keyword matching (BM25).
-  - **RRF & Cohere Rerank**: Merges scores via Reciprocal Rank Fusion ($k=60$) and reranks top candidates down to top 5.
-- **Live & Offline RAGAS 0.4.3 Evaluation**:
-  - Evaluates each query live on Faithfulness, Answer Relevancy, and Context Utilization.
-  - Built-in evaluation dashboard tracking session averages, trend charts, and latency logs.
-  - Standalone 20-question benchmark runner (`eval_workflow/run_baseline_eval.py`).
+- **Dual Ingestion**:
+  - **LlamaParse**: Converts PDFs to Markdown preserving tables, equations, and code hierarchy via `MarkdownHeaderTextSplitter` and recursive token chunking.
+  - **PyPDF**: Page-based extraction with recursive character splitting.
+- **Isolated Dual Indices**:
+  - LlamaParse index stored in local `chroma_db_llamaparse/` and `bm25_llamaparse.pkl`.
+  - PyPDF index stored in MongoDB Atlas Vector Search / `chroma_db/` and `bm25.pkl`.
+- **Hybrid Retrieval & Reranking**:
+  - Combines dense semantic search (`nvidia/nemotron-3.5-embed-1b`) and sparse lexical search (`rank-bm25`) using Reciprocal Rank Fusion ($k=60$).
+  - Top 15 fused candidates reranked to top 5 via Cohere (`rerank-english-v3.0`).
+- **3-Tier Guardrail System**:
+  - **Tier 1 (Input Firewall)**: Unicode NFKC normalization, length capping (1,000 chars), and bounded regex filters blocking prompt injections, persona hijacks, and DDL/SQL attacks before retrieval.
+  - **Tier 2 (Relevance Gate & Prompt Hardening)**: Short-circuits queries scoring $<0.05$ on Cohere rerank without calling LLM; isolates untrusted inputs using XML tags (`<retrieved_context>`, `<user_query>`) and dynamic runtime canary tokens.
+  - **Tier 3 (Output Verification)**: Canary leak scanning, exact fallback detection, and file stem token-boundary origin validation to eliminate ungrounded citations.
+- **Inference Resilience**:
+  - Primary LLM: NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`).
+  - Automatic failover to Groq (`llama-3.3-70b-versatile`) on timeouts or 503 service overloads with exponential backoff.
+- **Live RAGAS 0.4.3 Evaluation**:
+  - Real-time scoring for Faithfulness, Answer Relevancy, and Context Utilization.
+  - Shielded execution: runs only on verified grounded answers to prevent NaN score contamination.
 
 ---
 
-## Architecture & Pipeline
+## Architecture
 
-![RAG Architecture](assets/rag_architecture.png)
+![Knowledge RAG Architecture](assets/rag_architecture.png)
 
 ---
 
 ## Tech Stack
 
-| Component | Tool / Model |
+| Component | Technology |
 | :--- | :--- |
-| **LLM** | NVIDIA NIM (`nvidia/nemotron-3-ultra-550b-a55b`) |
+| **Primary LLM** | NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`) |
+| **Failover LLM** | Groq (`llama-3.3-70b-versatile`) |
 | **Embeddings** | NVIDIA NIM (`nvidia/nemotron-3.5-embed-1b`) |
-| **Vector DB** | MongoDB Atlas Vector Search & ChromaDB |
+| **Vector DB** | ChromaDB & MongoDB Atlas Vector Search |
 | **Sparse Search** | BM25 (`rank-bm25`) |
 | **Reranker** | Cohere (`rerank-english-v3.0`) |
-| **PDF Parser** | LlamaParse (Markdown result) & PyPDF |
-| **Evaluation** | RAGAS 0.4.3 (Faithfulness, Relevancy, Context Utilization) |
-| **Frontend & API** | HTML5, CSS3, JavaScript & FastAPI |
+| **Document Parsers** | LlamaParse (Markdown) & PyPDF |
+| **Guardrails** | 3-Tier Guardrail Pipeline (`src/guardrails.py`) |
+| **Evaluation** | RAGAS 0.4.3 |
+| **Backend API** | FastAPI & Uvicorn |
+| **Frontend** | Vanilla HTML5, CSS3, JavaScript (Dark Theme) |
 
 ---
 
@@ -65,113 +57,87 @@ No system is perfect, and here are the honest trade-offs and areas currently bei
 ```
 RAG/
 ├── src/
-│   ├── config.py                 # Paths, models, chunk sizes, and API config
-│   ├── ingestion.py              # PyPDF loading, chunking, and MongoDB Atlas/BM25 indexing
+│   ├── config.py                 # Paths, models, chunk sizes, and API configurations
+│   ├── guardrails.py             # 3-tier guardrails (input firewall, delimiters, output validation)
+│   ├── retrieval.py              # Parallel hybrid search, RRF fusion, Cohere reranking
+│   ├── generation.py             # XML-isolated prompt template, LLM generation, Groq failover
 │   ├── markdown_ingestion.py     # LlamaParse markdown loading, header chunking, and indexing
-│   ├── llamaparse_ingestion.py   # LlamaParse PDF-to-Markdown parser script
-│   ├── retrieval.py              # Hybrid search, RRF merging, Cohere reranking
-│   ├── generation.py             # Grounded prompt template, LLM generation, source citation
-│   └── eval_ragas.py             # RAGAS 0.4.3 evaluation logic
+│   ├── llamaparse_ingestion.py   # LlamaParse PDF-to-Markdown batch conversion script
+│   ├── ingestion.py              # PyPDF loading, chunking, and MongoDB Atlas/BM25 indexing
+│   ├── eval_ragas.py             # RAGAS 0.4.3 evaluation logic with NaN protection
+│   ├── reviewer.py               # Telemetry log scanner and daily system briefing generator
+│   └── error_handler.py          # Structured file and console logging
 ├── eval_workflow/
 │   └── run_baseline_eval.py      # Automated 20-question benchmark evaluation script
 ├── docs/                         # Raw PDF documents
-├── parsed_docs/llamaparse/       # Converted markdown files
+├── parsed_docs/llamaparse/       # Converted Markdown documents
 ├── chroma_db/                    # PyPDF Chroma database
 ├── chroma_db_llamaparse/         # LlamaParse Chroma database
-├── bm25.pkl                      # PyPDF BM25 index
-├── bm25_llamaparse.pkl           # LlamaParse BM25 index
-├── parse_all_pdfs.py             # CLI script to parse all PDFs to markdown via LlamaParse
-├── index_llamaparse.py           # CLI script to batch-index markdown documents
-├── server.py                     # FastAPI backend application & API routes
-├── frontend/                     # Custom HTML5, CSS3 & JavaScript frontend
-│   ├── index.html                # App layout (Chat, RAGAS Dashboard, Daily Briefing)
+├── tested_queries/               # Benchmark query suites (SET-1, SET-2, SET-3, SET-4)
+├── server.py                     # FastAPI application and API routes
+├── frontend/                     # Custom dark web interface
+│   ├── index.html                # Application layout (Chat, RAGAS Dashboard, Reviewer)
 │   ├── style.css                 # Dark theme responsive styling
-│   └── app.js                    # Client-side state, API calls, and chart rendering
+│   └── app.js                    # Contract-driven UI state and API integration
 ├── Dockerfile                    # Container configuration (Python 3.12-slim)
-├── .dockerignore                 # Excludes venv, caches, and secrets from image
-├── requirements.txt              # Python dependencies
-└── .env                          # API keys
+├── .dockerignore                 # Excludes local environments, caches, and logs
+├── requirements.txt              # Pinned Python dependencies
+└── .env                          # API credentials (NVIDIA, Cohere, Groq, LlamaParse, Mongo)
 ```
 
 ---
 
 ## Setup & Installation
 
-### 1. Clone & Virtual Environment Setup
+### 1. Virtual Environment Setup
 ```bash
 python -m venv venv
 
-# Windows:
+# Windows
 .\venv\Scripts\activate
 
-# Mac/Linux:
+# Linux / macOS
 source venv/bin/activate
 
 pip install -r requirements.txt
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env` file in the root folder:
+Create a `.env` file in the root directory:
 ```env
-NVIDIA_API_KEY=your_nvidia_api_key_here
-COHERE_API_KEY=your_cohere_api_key_here
-LLAMA_CLOUD_API_KEY=your_llama_cloud_api_key_here
+NVIDIA_API_KEY=your_nvidia_api_key
+COHERE_API_KEY=your_cohere_api_key
+GROQ_API_KEY=your_groq_api_key
+LLAMA_CLOUD_API_KEY=your_llama_cloud_api_key
+MONGO_URI=your_mongodb_atlas_uri
 ```
 
 ---
 
 ## Usage
 
-### 1. Ingestion Workflows
-- **LlamaParse Markdown Mode** (Recommended):
+### 1. Ingestion
+- **LlamaParse Markdown Mode (Recommended):**
   ```bash
   python parse_all_pdfs.py       # Convert docs/*.pdf to parsed_docs/llamaparse/*.md
   python index_llamaparse.py     # Index markdown chunks into chroma_db_llamaparse
   ```
-- **PyPDF Standard Mode**:
-  - Upload PDFs in the sidebar and click **Index New PDFs**.
+- **PyPDF Standard Mode:**
+  - Upload PDFs in the web interface and click **Index Documents**.
 
-### 2. Run the Web App (Locally)
+### 2. Run Web Application
 ```bash
 uvicorn server:app --host 127.0.0.1 --port 8000 --reload
 ```
-- Open `http://localhost:8000` in your browser.
-- Switch between **LlamaParse** and **PyPDF** collections in the sidebar.
-- Toggle **Source Chunks** and **Live RAGAS evaluation** on demand.
-- View real-time scores and aggregate trends under the **RAGAS Evaluation** tab.
-- Inspect daily reviewer health alerts under the **Daily Review** tab.
+Open `http://localhost:8000` in your browser.
 
-### 3. Run with Docker (Alternative)
-Run the entire application in an isolated container without installing Python dependencies locally:
-
-1. **Build the image:**
-   ```bash
-   docker build -t knowledgerag .
-   ```
-
-2. **Run the container (passing your `.env` file):**
-   ```bash
-   # Default port 8000:
-   docker run -p 8000:8000 --env-file .env knowledgerag
-
-   # Or map to a custom port (e.g., 8080):
-   docker run -p 8080:8000 --env-file .env knowledgerag
-   ```
-
-3. **Access the application:**
-   Open `http://localhost:8000` (or `http://localhost:8080`) in your browser.
+### 3. Run with Docker
+```bash
+docker build -t knowledgerag .
+docker run -p 8000:8000 --env-file .env knowledgerag
+```
 
 ### 4. Run Benchmark Evaluation
 ```bash
 python eval_workflow/run_baseline_eval.py
 ```
-
----
-
-## Evaluation Metrics (RAGAS 0.4.3)
-
-- **Faithfulness**: Verifies zero hallucinations by checking claims against retrieved chunks.
-- **Answer Relevancy**: Ensures response directly answers the user query.
-- **Context Utilization**: Quantifies precision of retrieved context in the final answer.
-
-Check aggregate statistics and trends anytime under the **RAGAS Evaluation** tab.

@@ -198,7 +198,7 @@ def _invoke_groq_fallback(question: str, context: str) -> str | None:
         return None
 
 
-def generate_answer(question: str, docs: list[Document]) -> str:
+def generate_answer(question: str, docs: list[Document], return_provider: bool = False) -> str | tuple[str, str]:
     """
     Generates a grounded RAG answer.
     Resilience flow:
@@ -207,7 +207,7 @@ def generate_answer(question: str, docs: list[Document]) -> str:
     3. If Groq is unavailable or fails, continue NVIDIA retries with exponential backoff.
     """
     if not docs:
-        return FALLBACK_SENTENCE
+        return (FALLBACK_SENTENCE, "system") if return_provider else FALLBACK_SENTENCE
 
     context = format_docs(docs)
     sanitized_question = sanitize_user_query(question)
@@ -215,10 +215,11 @@ def generate_answer(question: str, docs: list[Document]) -> str:
     for attempt in range(4):
         try:
             primary_chain = get_rag_chain()
-            return primary_chain.invoke({
+            ans = primary_chain.invoke({
                 "question": sanitized_question,
                 "context": context,
             })
+            return (ans, "nvidia") if return_provider else ans
         except Exception as e:
             err_str = str(e).lower()
             # Fast fail on non-retryable client errors
@@ -231,7 +232,7 @@ def generate_answer(question: str, docs: list[Document]) -> str:
                 logger.warning("NVIDIA generation attempt 1 failed (%s). Attempting immediate fallback to Groq...", e)
                 groq_answer = _invoke_groq_fallback(sanitized_question, context)
                 if groq_answer:
-                    return groq_answer
+                    return (groq_answer, "groq") if return_provider else groq_answer
 
             if attempt == 3:
                 logger.error("Max generation retry attempts reached: %s", e)

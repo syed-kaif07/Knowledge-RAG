@@ -384,12 +384,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const latencyHtml = data.latency_ms ? `<span class="msg-latency-tag">${data.latency_ms}ms</span>` : "";
 
+        // Provider Badge Pill (NVIDIA NIM vs Groq Failover vs Guardrail)
+        let providerHtml = "";
+        if (data.provider === "groq") {
+          providerHtml = `<span class="provider-pill groq">Groq Failover</span>`;
+        } else if (data.provider === "nvidia") {
+          providerHtml = `<span class="provider-pill nvidia">NVIDIA NIM</span>`;
+        } else if (data.provider === "guardrail") {
+          providerHtml = `<span class="provider-pill guardrail">Guardrail</span>`;
+        }
+
         assistantRow.innerHTML = `
           <div class="message-body assistant-body">
             ${formattedAnswer}
           </div>
           <div class="assistant-footer">
             <button type="button" class="msg-action-btn btn-copy" data-answer="${escapeHtml(data.answer || "")}">Copy</button>
+            ${providerHtml}
             ${latencyHtml}
             ${sourcesHtml}
             ${evalHtml}
@@ -521,17 +532,30 @@ document.addEventListener("DOMContentLoaded", () => {
       evalHistoryList.innerHTML = evalHistory
         .slice()
         .reverse()
-        .map((entry) => `
-          <div class="eval-history-card">
-            <div class="eval-query-text">${escapeHtml(entry.query || "Query")}</div>
-            <div class="eval-scores-row">
-              <span>Faithfulness: ${entry.faithfulness !== undefined ? Math.round(entry.faithfulness * 100) + "%" : "--"}</span>
-              <span>Relevancy: ${entry.answer_relevancy !== undefined ? Math.round(entry.answer_relevancy * 100) + "%" : "--"}</span>
-              <span>Context: ${entry.context_utilization !== undefined ? Math.round(entry.context_utilization * 100) + "%" : "--"}</span>
-              <span>Latency: ${entry.latency_ms || "--"}ms</span>
+        .map((entry) => {
+          let pBadge = "";
+          if (entry.provider === "groq") {
+            pBadge = `<span class="provider-pill groq">Groq</span>`;
+          } else if (entry.provider === "nvidia") {
+            pBadge = `<span class="provider-pill nvidia">NVIDIA</span>`;
+          } else if (entry.provider === "guardrail") {
+            pBadge = `<span class="provider-pill guardrail">Guardrail</span>`;
+          }
+          return `
+            <div class="eval-history-card">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;">
+                <div class="eval-query-text" style="margin-bottom:0;">${escapeHtml(entry.query || "Query")}</div>
+                ${pBadge}
+              </div>
+              <div class="eval-scores-row">
+                <span>Faithfulness: ${entry.faithfulness !== undefined ? Math.round(entry.faithfulness * 100) + "%" : "--"}</span>
+                <span>Relevancy: ${entry.answer_relevancy !== undefined ? Math.round(entry.answer_relevancy * 100) + "%" : "--"}</span>
+                <span>Context: ${entry.context_utilization !== undefined ? Math.round(entry.context_utilization * 100) + "%" : "--"}</span>
+                <span>Latency: ${entry.latency_ms || "--"}ms</span>
+              </div>
             </div>
-          </div>
-        `)
+          `;
+        })
         .join("");
     } catch (err) {
       evalHistoryList.innerHTML = `<p class="empty-state">Error loading evaluation metrics: ${escapeHtml(err.message)}</p>`;
