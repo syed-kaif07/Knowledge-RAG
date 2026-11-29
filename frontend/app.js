@@ -337,14 +337,15 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         const formattedAnswer = renderChatGPTMarkdown(data.answer || "");
 
-        // Grounded Sources Accordion
+        // Grounded Sources Accordion: Render strictly based on server status and grounded contract flags
         let sourcesHtml = "";
-        if (showSources && data.sources && data.sources.length > 0) {
+        const canShowSources = showSources && data.grounded && data.status === "ok" && data.sources && data.sources.length > 0;
+        if (canShowSources) {
           const sourceItems = data.sources
             .map((s, idx) => `
               <div class="source-chunk">
                 <strong>Source [${idx + 1}]</strong> (${escapeHtml(s.source || "Document")}):
-                <div class="source-content">${escapeHtml(s.content || s.text || "")}</div>
+                <div class="source-content">${escapeHtml(s.snippet || s.content || s.text || "")}</div>
               </div>
             `)
             .join("");

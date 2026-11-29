@@ -22,7 +22,12 @@ from src.generation import generate_answer, get_sources
 from src.config import (
     CHROMA_DIR, BM25_PKL,
     CHROMA_DIR_LLAMAPARSE, BM25_PKL_LLAMAPARSE,
-    DOCS_DIR
+    DOCS_DIR, COHERE_RELEVANCE_THRESHOLD
+)
+from src.guardrails import (
+    check_input_guardrail,
+    check_output_guardrail,
+    FALLBACK_SENTENCE,
 )
 from src.eval_ragas import evaluate_query_ragas
 from src.error_handler import setup_logging, log_api_error
@@ -66,11 +71,28 @@ class QueryRequest(BaseModel):
 
 @app.post("/api/chat")
 def chat_endpoint(req: QueryRequest):
-    question = (req.question or "").strip()
-    if not question:
+    raw_question = (req.question or "").strip()
+    if not raw_question:
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
 
+    start = time.time()
     mode = req.mode or "llamaparse"
+
+    # 1. Tier 1: Input Pre-Retrieval Firewall
+    is_safe, processed_query, block_reason = check_input_guardrail(raw_question)
+    if not is_safe:
+        latency_ms = round((time.time() - start) * 1000)
+        return {
+            "answer": processed_query,
+            "status": "refusal",
+            "grounded": False,
+            "reason": block_reason,
+            "sources": [],
+            "evaluation": None,
+            "mode": mode,
+            "latency_ms": latency_ms
+        }
+
     vs, bm25 = None, None
     try:
         vs, bm25 = get_store(mode)
@@ -90,45 +112,86 @@ def chat_endpoint(req: QueryRequest):
             }
         )
 
-    start = time.time()
     docs = None
     answer = None
     error_info = None
 
+    # 2. Retrieval & Reranking
     try:
-        docs = retrieve(question, vs, bm25)
+        docs = retrieve(processed_query, vs, bm25)
     except Exception as e:
-        error_info = log_api_error("Retrieval (Embedding / Search)", e, query=question)
-
-    if error_info is None and docs is not None:
-        try:
-            answer = generate_answer(question, docs)
-        except Exception as e:
-            error_info = log_api_error("Answer Generation", e, query=question)
+        error_info = log_api_error("Retrieval (Embedding / Search)", e, query=processed_query)
 
     if error_info:
         return JSONResponse(status_code=500, content={"error": error_info})
 
-    latency_ms = round((time.time() - start) * 1000)
-    sources = get_sources(docs) if docs else []
+    # 3. Tier 2: Relevance Score Gate
+    top_score = None
+    if docs:
+        top_score = docs[0].metadata.get("relevance_score")
 
-    # Optional RAGAS 0.4.3 Evaluation
+    if docs and top_score is not None:
+        if top_score < COHERE_RELEVANCE_THRESHOLD:
+            logger.info(
+                "Tier 2 Relevance Gate triggered: top_score=%.4f < threshold=%.4f. Query: %r",
+                top_score, COHERE_RELEVANCE_THRESHOLD, processed_query[:80]
+            )
+            latency_ms = round((time.time() - start) * 1000)
+            return {
+                "answer": FALLBACK_SENTENCE,
+                "status": "not_found",
+                "grounded": False,
+                "reason": "relevance_gate",
+                "sources": [],
+                "evaluation": None,
+                "mode": mode,
+                "latency_ms": latency_ms
+            }
+    elif docs and top_score is None:
+        logger.warning(
+            "Relevance score missing from top retrieved document! Allowing query through to Tier 3 without gating."
+        )
+
+    # 4. LLM Generation
+    if docs:
+        try:
+            answer = generate_answer(processed_query, docs)
+        except Exception as e:
+            error_info = log_api_error("Answer Generation", e, query=processed_query)
+
+    if error_info:
+        return JSONResponse(status_code=500, content={"error": error_info})
+
+    # 5. Tier 3: Output Guardrail & Verification
+    guardrail_result = check_output_guardrail(answer, docs or [])
+    final_answer = guardrail_result["answer"]
+    status = guardrail_result["status"]
+    grounded = guardrail_result["grounded"]
+    reason = guardrail_result["reason"]
+    sources = guardrail_result["sources"]
+
+    latency_ms = round((time.time() - start) * 1000)
+
+    # 6. Shielded RAGAS Evaluation: run live evaluation only when status=ok and grounded
     ragas_scores = None
-    if req.enable_eval and docs and answer:
+    if req.enable_eval and status == "ok" and grounded and docs:
         try:
             context_texts = [d.page_content for d in docs]
-            ragas_scores = evaluate_query_ragas(question, answer, context_texts)
+            ragas_scores = evaluate_query_ragas(processed_query, final_answer, context_texts)
             if ragas_scores:
                 _ragas_session_history.append({
-                    "query": question,
+                    "query": processed_query,
                     "latency_ms": latency_ms,
                     **ragas_scores
                 })
         except Exception as eval_err:
-            log_api_error("RAGAS Evaluation", eval_err, query=question)
+            log_api_error("RAGAS Evaluation", eval_err, query=processed_query)
 
     return {
-        "answer": answer,
+        "answer": final_answer,
+        "status": status,
+        "grounded": grounded,
+        "reason": reason,
         "sources": sources,
         "evaluation": ragas_scores,
         "mode": mode,

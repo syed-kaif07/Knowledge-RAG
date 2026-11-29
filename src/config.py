@@ -26,9 +26,10 @@ GROQ_LLM_MODEL = "llama-3.3-70b-versatile"
 CHUNK_SIZE    = 900
 CHUNK_OVERLAP = 70 
 
-# Retrieval
-RETRIEVE_K   = 20   # fetch before rerank
-RERANK_TOP_N = 5    # keep after rerank
+# Retrieval & Relevance Gating
+RETRIEVE_K                 = 20   # fetch before rerank
+RERANK_TOP_N               = 5    # keep after rerank
+COHERE_RELEVANCE_THRESHOLD = 0.05 # Calibrated cutoff (Suite A max 0.0006 vs Suite B min 0.1257)
 
 # Vector Store (PyPDF Standard)
 CHROMA_DIR      = "./chroma_db"

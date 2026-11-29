@@ -72,3 +72,9 @@ Failure of Groq might happen so if Groq fails system will automatically fallback
 modified : generation.py, config.py
 
 27-NOV-2026 - 'Migrated UI from Streamlit to HTML,CSS,Javascript and FastApi'
+
+29-NOV-2026 - Guardrails & Jailbreaks implementation 
+
+1. tested negative queries 2/5 got broke the system prompt and gave the response.
+2. implemented a guardrails architecture to filter the query before retrieval stage.
+query > filter > if negative/jailbreak attempt > abort the query > if not pass.

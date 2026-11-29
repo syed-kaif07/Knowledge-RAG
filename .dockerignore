@@ -7,3 +7,8 @@ __pycache__/
 .git/
 .gitignore
 .env
+logs/
+*.log
+tests/
+.pytest_cache/
+eval_workflow/*.json
