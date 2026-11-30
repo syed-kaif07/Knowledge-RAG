@@ -21,7 +21,7 @@ Production-grade Retrieval-Augmented Generation (RAG) system for querying AI and
   - **Tier 3 (Output Verification)**: Canary leak scanning, exact fallback detection, and file stem token-boundary origin validation to eliminate ungrounded citations.
 - **Inference Resilience**:
   - Primary LLM: NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`).
-  - Automatic failover to Groq (`llama-3.3-70b-versatile`) on timeouts or 503 service overloads with exponential backoff.
+  - Automatic failover to Groq (`openai/gpt-oss-120b`) on timeouts or 503 service overloads with exponential backoff.
 - **Live RAGAS 0.4.3 Evaluation**:
   - Real-time scoring for Faithfulness, Answer Relevancy, and Context Utilization.
   - Shielded execution: runs only on verified grounded answers to prevent NaN score contamination.
@@ -39,7 +39,7 @@ Production-grade Retrieval-Augmented Generation (RAG) system for querying AI and
 | Component | Technology |
 | :--- | :--- |
 | **Primary LLM** | NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`) |
-| **Failover LLM** | Groq (`llama-3.3-70b-versatile`) |
+| **Failover LLM** | Groq (`openai/gpt-oss-120b`) |
 | **Embeddings** | NVIDIA NIM (`nvidia/nemotron-3.5-embed-1b`) |
 | **Vector DB** | ChromaDB & MongoDB Atlas Vector Search |
 | **Sparse Search** | BM25 (`rank-bm25`) |

@@ -12,6 +12,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const userInput = document.getElementById("user-input");
   const chatMessages = document.getElementById("chat-messages");
   const btnSend = document.getElementById("btn-send");
+  const btnClearChat = document.getElementById("btn-clear-chat");
+  const chatHistoryStatus = document.getElementById("chat-history-status");
 
   // Settings & Ingestion Elements
   const modeRadios = document.querySelectorAll("input[name='index_mode']");
@@ -280,18 +282,229 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  // Persistent Chat History Configuration (Keeps last 10 queries across reloads)
+  const CHAT_STORAGE_KEY = "knowledge_rag_chat_history_v1";
+  const MAX_SAVED_CHATS = 10;
+
+  function removeWelcomeMessage() {
+    const welcome = document.getElementById("welcome-message");
+    if (welcome) welcome.remove();
+  }
+
+  function updateChatHistoryCounter(count) {
+    if (!chatHistoryStatus) return;
+    if (count === 0) {
+      chatHistoryStatus.textContent = "0/10 past queries stored";
+    } else {
+      chatHistoryStatus.textContent = `${count}/${MAX_SAVED_CHATS} past queries preserved`;
+    }
+  }
+
+  function getSavedHistory() {
+    try {
+      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      console.warn("Failed to parse local chat history:", e);
+      return [];
+    }
+  }
+
+  function saveChatTurn(query, responseData) {
+    try {
+      const history = getSavedHistory();
+      history.push({
+        id: "turn-" + Date.now(),
+        query: query,
+        response: responseData,
+        timestamp: Date.now()
+      });
+      // Maintain at most the 10 most recent queries
+      const trimmed = history.slice(-MAX_SAVED_CHATS);
+      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(trimmed));
+      updateChatHistoryCounter(trimmed.length);
+    } catch (e) {
+      console.warn("Failed to save chat turn to localStorage:", e);
+    }
+  }
+
+  function renderUserRow(query) {
+    removeWelcomeMessage();
+    const userRow = document.createElement("div");
+    userRow.className = "message-row user-row";
+    userRow.innerHTML = `<div class="user-bubble">${escapeHtml(query)}</div>`;
+    chatMessages.appendChild(userRow);
+    return userRow;
+  }
+
+  function renderAssistantRow(data, isRestoring = false, originalQuery = "") {
+    const assistantRow = document.createElement("div");
+    assistantRow.className = "message-row assistant-row";
+
+    if (data.error) {
+      assistantRow.innerHTML = `
+        <div class="message-body assistant-body" style="color:var(--danger);">
+          <p>${escapeHtml(data.error.details || "An error occurred while generating the answer.")}</p>
+        </div>
+      `;
+    } else {
+      const formattedAnswer = renderChatGPTMarkdown(data.answer || "");
+
+      // Grounded Sources Accordion
+      let sourcesHtml = "";
+      const canShowSources = data.grounded && data.status === "ok" && data.sources && data.sources.length > 0;
+      if (canShowSources) {
+        const sourceItems = data.sources
+          .map((s, idx) => `
+            <div class="source-chunk">
+              <strong>Source [${idx + 1}]</strong> (${escapeHtml(s.source || "Document")}):
+              <div class="source-content">${escapeHtml(s.snippet || s.content || s.text || "")}</div>
+            </div>
+          `)
+          .join("");
+
+        sourcesHtml = `
+          <div class="source-accordion">
+            <details>
+              <summary>View ${data.sources.length} Grounded Source Chunks</summary>
+              ${sourceItems}
+            </details>
+          </div>
+        `;
+      }
+
+      // Live RAGAS Evaluation Badge
+      let evalHtml = "";
+      if (data.evaluation) {
+        const f = data.evaluation.faithfulness !== undefined ? `${Math.round(data.evaluation.faithfulness * 100)}%` : "--";
+        const r = data.evaluation.answer_relevancy !== undefined ? `${Math.round(data.evaluation.answer_relevancy * 100)}%` : "--";
+        const u = data.evaluation.context_utilization !== undefined ? `${Math.round(data.evaluation.context_utilization * 100)}%` : "--";
+
+        evalHtml = `
+          <div class="bubble-eval">
+            <span class="eval-pill">Faithfulness: ${f}</span>
+            <span class="eval-pill">Relevancy: ${r}</span>
+            <span class="eval-pill">Context Utilization: ${u}</span>
+          </div>
+        `;
+
+        const evalQuery = originalQuery || data.query || "";
+        if (evalQuery && !evalHistory.some(h => h.query === evalQuery && h.latency_ms === data.latency_ms)) {
+          evalHistory.push({
+            query: evalQuery,
+            ...data.evaluation,
+            latency_ms: data.latency_ms,
+          });
+        }
+      }
+
+      const latencyHtml = data.latency_ms ? `<span class="msg-latency-tag">${data.latency_ms}ms</span>` : "";
+
+      // Provider Badge Pill (NVIDIA NIM vs Groq Failover vs Guardrail)
+      let providerHtml = "";
+      if (data.provider === "groq") {
+        providerHtml = `<span class="provider-pill groq">Groq Failover</span>`;
+      } else if (data.provider === "nvidia") {
+        providerHtml = `<span class="provider-pill nvidia">NVIDIA NIM</span>`;
+      } else if (data.provider === "guardrail") {
+        providerHtml = `<span class="provider-pill guardrail">Guardrail</span>`;
+      }
+
+      assistantRow.innerHTML = `
+        <div class="message-body assistant-body">
+          ${formattedAnswer}
+        </div>
+        <div class="assistant-footer">
+          <button type="button" class="msg-action-btn btn-copy" data-answer="${escapeHtml(data.answer || "")}">Copy</button>
+          ${providerHtml}
+          ${latencyHtml}
+          ${sourcesHtml}
+          ${evalHtml}
+        </div>
+      `;
+    }
+
+    chatMessages.appendChild(assistantRow);
+    return assistantRow;
+  }
+
+  async function loadChatHistory() {
+    let history = getSavedHistory();
+
+    // Hydrate from server if local storage is unpopulated
+    if (!history || history.length === 0) {
+      try {
+        const res = await fetch("/api/chat/history");
+        if (res.ok) {
+          const srvData = await res.json();
+          if (srvData && Array.isArray(srvData.history) && srvData.history.length > 0) {
+            history = srvData.history.slice(-MAX_SAVED_CHATS);
+            localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history));
+          }
+        }
+      } catch (e) {
+        // Fallback silently if offline
+      }
+    }
+
+    if (!history || history.length === 0) {
+      updateChatHistoryCounter(0);
+      return;
+    }
+
+    removeWelcomeMessage();
+    chatMessages.innerHTML = "";
+
+    history.forEach((turn) => {
+      if (turn.query) {
+        renderUserRow(turn.query);
+      }
+      if (turn.response) {
+        renderAssistantRow(turn.response, true, turn.query);
+      }
+    });
+
+    updateChatHistoryCounter(history.length);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  async function clearChatHistory() {
+    localStorage.removeItem(CHAT_STORAGE_KEY);
+    evalHistory = [];
+    chatMessages.innerHTML = `
+      <div class="message-row assistant-row" id="welcome-message">
+        <div class="message-body assistant-body">
+          <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research papers.</p>
+        </div>
+      </div>
+    `;
+    updateChatHistoryCounter(0);
+    try {
+      await fetch("/api/chat/history", { method: "DELETE" });
+    } catch (e) {
+      // Ignore background clear failure
+    }
+  }
+
+  if (btnClearChat) {
+    btnClearChat.addEventListener("click", () => {
+      clearChatHistory();
+    });
+  }
+
+  // Restore chat history on initial page load / refresh
+  loadChatHistory();
+
   // Chat Submission
   chatForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const query = userInput.value.trim();
     if (!query) return;
 
-    // Append User Message (ChatGPT user pill)
-    const userRow = document.createElement("div");
-    userRow.className = "message-row user-row";
-    userRow.innerHTML = `<div class="user-bubble">${escapeHtml(query)}</div>`;
-    chatMessages.appendChild(userRow);
-
+    // Render user query pill
+    renderUserRow(query);
     userInput.value = "";
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
@@ -309,7 +522,6 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const mode = getActiveMode();
       const enableEval = toggleEval.checked;
-      const showSources = toggleSources.checked;
 
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -325,90 +537,10 @@ document.addEventListener("DOMContentLoaded", () => {
       const loader = document.getElementById(loaderId);
       if (loader) loader.remove();
 
-      const assistantRow = document.createElement("div");
-      assistantRow.className = "message-row assistant-row";
+      renderAssistantRow(data, false, query);
 
-      if (data.error) {
-        assistantRow.innerHTML = `
-          <div class="message-body assistant-body" style="color:var(--danger);">
-            <p>${escapeHtml(data.error.details || "An error occurred while generating the answer.")}</p>
-          </div>
-        `;
-      } else {
-        const formattedAnswer = renderChatGPTMarkdown(data.answer || "");
-
-        // Grounded Sources Accordion: Render strictly based on server status and grounded contract flags
-        let sourcesHtml = "";
-        const canShowSources = showSources && data.grounded && data.status === "ok" && data.sources && data.sources.length > 0;
-        if (canShowSources) {
-          const sourceItems = data.sources
-            .map((s, idx) => `
-              <div class="source-chunk">
-                <strong>Source [${idx + 1}]</strong> (${escapeHtml(s.source || "Document")}):
-                <div class="source-content">${escapeHtml(s.snippet || s.content || s.text || "")}</div>
-              </div>
-            `)
-            .join("");
-
-          sourcesHtml = `
-            <div class="source-accordion">
-              <details>
-                <summary>View ${data.sources.length} Grounded Source Chunks</summary>
-                ${sourceItems}
-              </details>
-            </div>
-          `;
-        }
-
-        // Live RAGAS Evaluation Badge
-        let evalHtml = "";
-        if (data.evaluation) {
-          const f = data.evaluation.faithfulness !== undefined ? `${Math.round(data.evaluation.faithfulness * 100)}%` : "--";
-          const r = data.evaluation.answer_relevancy !== undefined ? `${Math.round(data.evaluation.answer_relevancy * 100)}%` : "--";
-          const u = data.evaluation.context_utilization !== undefined ? `${Math.round(data.evaluation.context_utilization * 100)}%` : "--";
-
-          evalHtml = `
-            <div class="bubble-eval">
-              <span class="eval-pill">Faithfulness: ${f}</span>
-              <span class="eval-pill">Relevancy: ${r}</span>
-              <span class="eval-pill">Context Utilization: ${u}</span>
-            </div>
-          `;
-
-          evalHistory.push({
-            query: query,
-            ...data.evaluation,
-            latency_ms: data.latency_ms,
-          });
-        }
-
-        const latencyHtml = data.latency_ms ? `<span class="msg-latency-tag">${data.latency_ms}ms</span>` : "";
-
-        // Provider Badge Pill (NVIDIA NIM vs Groq Failover vs Guardrail)
-        let providerHtml = "";
-        if (data.provider === "groq") {
-          providerHtml = `<span class="provider-pill groq">Groq Failover</span>`;
-        } else if (data.provider === "nvidia") {
-          providerHtml = `<span class="provider-pill nvidia">NVIDIA NIM</span>`;
-        } else if (data.provider === "guardrail") {
-          providerHtml = `<span class="provider-pill guardrail">Guardrail</span>`;
-        }
-
-        assistantRow.innerHTML = `
-          <div class="message-body assistant-body">
-            ${formattedAnswer}
-          </div>
-          <div class="assistant-footer">
-            <button type="button" class="msg-action-btn btn-copy" data-answer="${escapeHtml(data.answer || "")}">Copy</button>
-            ${providerHtml}
-            ${latencyHtml}
-            ${sourcesHtml}
-            ${evalHtml}
-          </div>
-        `;
-      }
-
-      chatMessages.appendChild(assistantRow);
+      // Save to persistent storage (keeps last 10 queries)
+      saveChatTurn(query, data);
     } catch (err) {
       const loader = document.getElementById(loaderId);
       if (loader) loader.remove();

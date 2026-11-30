@@ -43,6 +43,18 @@ _stores = {
     "pypdf": {"vs": None, "bm25": None},
 }
 _ragas_session_history = []
+_chat_history = []
+
+
+def _record_chat_history(query: str, response_data: dict):
+    """Retains the 10 most recent conversation queries and responses."""
+    _chat_history.append({
+        "query": query,
+        "response": response_data,
+        "timestamp": int(time.time() * 1000)
+    })
+    if len(_chat_history) > 10:
+        _chat_history.pop(0)
 
 
 def get_store(mode: str):
@@ -82,7 +94,7 @@ def chat_endpoint(req: QueryRequest):
     is_safe, processed_query, block_reason = check_input_guardrail(raw_question)
     if not is_safe:
         latency_ms = round((time.time() - start) * 1000)
-        return {
+        res = {
             "answer": processed_query,
             "status": "refusal",
             "grounded": False,
@@ -93,6 +105,8 @@ def chat_endpoint(req: QueryRequest):
             "mode": mode,
             "latency_ms": latency_ms
         }
+        _record_chat_history(raw_question, res)
+        return res
 
     vs, bm25 = None, None
     try:
@@ -138,7 +152,7 @@ def chat_endpoint(req: QueryRequest):
                 top_score, COHERE_RELEVANCE_THRESHOLD, processed_query[:80]
             )
             latency_ms = round((time.time() - start) * 1000)
-            return {
+            res = {
                 "answer": FALLBACK_SENTENCE,
                 "status": "not_found",
                 "grounded": False,
@@ -149,6 +163,8 @@ def chat_endpoint(req: QueryRequest):
                 "mode": mode,
                 "latency_ms": latency_ms
             }
+            _record_chat_history(processed_query, res)
+            return res
     elif docs and top_score is None:
         logger.warning(
             "Relevance score missing from top retrieved document! Allowing query through to Tier 3 without gating."
@@ -191,7 +207,7 @@ def chat_endpoint(req: QueryRequest):
         except Exception as eval_err:
             log_api_error("RAGAS Evaluation", eval_err, query=processed_query)
 
-    return {
+    res = {
         "answer": final_answer,
         "status": status,
         "grounded": grounded,
@@ -202,6 +218,21 @@ def chat_endpoint(req: QueryRequest):
         "mode": mode,
         "latency_ms": latency_ms
     }
+    _record_chat_history(processed_query, res)
+    return res
+
+
+@app.get("/api/chat/history")
+def get_chat_history_endpoint():
+    return {"history": _chat_history}
+
+
+@app.delete("/api/chat/history")
+def clear_chat_history_endpoint():
+    global _chat_history, _ragas_session_history
+    _chat_history = []
+    _ragas_session_history = []
+    return {"status": "cleared"}
 
 
 @app.get("/api/status")

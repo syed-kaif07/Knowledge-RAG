@@ -20,7 +20,7 @@ MONGO_SEARCH_INDEX_NAME       = "search_index"
 # Models
 EMBED_MODEL    = "nvidia/nemotron-3.5-embed-1b"
 LLM_MODEL      = "nvidia/nemotron-3.5-lightning-30b-a3b"
-GROQ_LLM_MODEL = "llama-3.3-70b-versatile"
+GROQ_LLM_MODEL = "openai/gpt-oss-120b"
 
 # Chunking
 CHUNK_SIZE    = 900

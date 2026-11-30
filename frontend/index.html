@@ -97,8 +97,16 @@
 
       <!-- View 1: Chat -->
       <section id="tab-chat" class="tab-pane active">
+        <div class="chat-header-bar">
+          <div class="chat-header-left">
+            <span class="chat-session-badge">Chat History</span>
+            <span id="chat-history-status" class="chat-history-status">0/10 past queries stored</span>
+          </div>
+          <button type="button" id="btn-clear-chat" class="btn-clear-chat" title="Clear saved chat history">Clear History</button>
+        </div>
+
         <div id="chat-messages" class="chat-container">
-          <div class="message-row assistant-row">
+          <div class="message-row assistant-row" id="welcome-message">
             <div class="message-body assistant-body">
               <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research papers.</p>
             </div>
