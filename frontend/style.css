@@ -820,7 +820,7 @@ button {
   margin-left: auto;
 }
 
-/* Provider Badge Pills (NVIDIA NIM vs Groq Failover vs Guardrail) */
+/* Provider Badge Pills (NVIDIA NIM vs Groq Failover) */
 .provider-pill {
   display: inline-flex;
   align-items: center;
@@ -843,12 +843,6 @@ button {
   background: rgba(249, 115, 22, 0.12);
   color: #f97316;
   border: 1px solid rgba(249, 115, 22, 0.35);
-}
-
-.provider-pill.guardrail {
-  background: rgba(168, 85, 247, 0.12);
-  color: #c084fc;
-  border: 1px solid rgba(168, 85, 247, 0.35);
 }
 
 /* Grounded Source Chunks Accordion */
@@ -923,7 +917,7 @@ button {
   background: #161618;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 26px;
-  padding: 6px 8px 6px 14px;
+  padding: 6px 8px 6px 18px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -931,27 +925,6 @@ button {
 .chat-form:focus-within {
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
-}
-
-.input-action-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: #212124;
-  color: #e4e4e7;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  line-height: 1;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
-}
-
-.input-action-btn:hover {
-  background: #2a2a2e;
-  color: #ffffff;
 }
 
 .chat-form input {

@@ -244,14 +244,6 @@ document.addEventListener("DOMContentLoaded", () => {
     return processed.join("");
   }
 
-  // Quick upload button in chat input bar
-  const btnInputUpload = document.getElementById("btn-input-upload");
-  if (btnInputUpload && pdfUpload) {
-    btnInputUpload.addEventListener("click", () => {
-      pdfUpload.click();
-    });
-  }
-
   // Copy helper
   chatMessages.addEventListener("click", (e) => {
     const copyBtn = e.target.closest(".btn-copy");
@@ -402,14 +394,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const latencyHtml = data.latency_ms ? `<span class="msg-latency-tag">${data.latency_ms}ms</span>` : "";
 
-      // Provider Badge Pill (NVIDIA NIM vs Groq Failover vs Guardrail)
+      // Provider Badge Pill (NVIDIA NIM vs Groq Failover)
       let providerHtml = "";
       if (data.provider === "groq") {
         providerHtml = `<span class="provider-pill groq">Groq Failover</span>`;
       } else if (data.provider === "nvidia") {
         providerHtml = `<span class="provider-pill nvidia">NVIDIA NIM</span>`;
-      } else if (data.provider === "guardrail") {
-        providerHtml = `<span class="provider-pill guardrail">Guardrail</span>`;
       }
 
       assistantRow.innerHTML = `
@@ -670,8 +660,6 @@ document.addEventListener("DOMContentLoaded", () => {
             pBadge = `<span class="provider-pill groq">Groq</span>`;
           } else if (entry.provider === "nvidia") {
             pBadge = `<span class="provider-pill nvidia">NVIDIA</span>`;
-          } else if (entry.provider === "guardrail") {
-            pBadge = `<span class="provider-pill guardrail">Guardrail</span>`;
           }
           return `
             <div class="eval-history-card">
