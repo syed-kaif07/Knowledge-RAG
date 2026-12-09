@@ -984,12 +984,16 @@ button {
   margin-top: 3px;
 }
 
-/* Metrics Grid: 4 Cards */
+/* Metrics Grid: 4 Cards (5 Cards for Eval Dashboard) */
 .metrics-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
   margin-bottom: 24px;
+}
+
+.metrics-grid.metrics-grid-5 {
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .metric-card {
@@ -1099,7 +1103,8 @@ button {
     border-right: 0;
     border-bottom: 1px solid var(--border-soft);
   }
-  .metrics-grid {
+  .metrics-grid,
+  .metrics-grid.metrics-grid-5 {
     grid-template-columns: repeat(2, 1fr);
   }
 }

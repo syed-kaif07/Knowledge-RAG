@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Knowledge RAG</title>
-  <link rel="stylesheet" href="/static/style.css?v=5.2" />
+  <link rel="stylesheet" href="/static/style.css?v=5.5" />
 </head>
+
 <body>
   <div class="app-layout">
     <!-- Left Sidebar -->
@@ -13,9 +15,12 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" />
+            <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" />
+            <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+              stroke-linejoin="round" />
           </svg>
         </div>
         <div>
@@ -102,26 +107,22 @@
             <span class="chat-session-badge">Chat History</span>
             <span id="chat-history-status" class="chat-history-status">0/10 past queries stored</span>
           </div>
-          <button type="button" id="btn-clear-chat" class="btn-clear-chat" title="Clear saved chat history">Clear History</button>
+          <button type="button" id="btn-clear-chat" class="btn-clear-chat" title="Clear saved chat history">Clear
+            History</button>
         </div>
 
         <div id="chat-messages" class="chat-container">
           <div class="message-row assistant-row" id="welcome-message">
             <div class="message-body assistant-body">
-              <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research papers.</p>
+              <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research
+                papers.</p>
             </div>
           </div>
         </div>
 
         <div class="chat-input-wrapper">
           <form id="chat-form" class="chat-form">
-            <input
-              type="text"
-              id="user-input"
-              placeholder="Ask Knowledge RAG..."
-              autocomplete="off"
-              required
-            />
+            <input type="text" id="user-input" placeholder="Ask Knowledge RAG..." autocomplete="off" required />
             <button type="submit" id="btn-send" class="btn-send-pill">Ask</button>
           </form>
         </div>
@@ -132,11 +133,12 @@
         <div class="section-head">
           <div>
             <h2>RAGAS 0.4.3 Evaluation Dashboard</h2>
-            <p class="section-desc">Automated evaluation of answer faithfulness, query relevancy, and context utilization.</p>
+            <p class="section-desc">Automated evaluation of answer faithfulness, query relevancy, and context
+              utilization.</p>
           </div>
         </div>
 
-        <div class="metrics-grid">
+        <div class="metrics-grid metrics-grid-5">
           <div class="metric-card">
             <span class="metric-label">Avg Faithfulness</span>
             <span id="metric-avg-faith" class="metric-value">--%</span>
@@ -149,6 +151,10 @@
             <span class="metric-label">Avg Context Utilization</span>
             <span id="metric-avg-util" class="metric-value">--%</span>
           </div>
+          <div class="metric-card" title="Calculated once more than 3 queries are evaluated">
+            <span class="metric-label">Avg Latency</span>
+            <span id="metric-avg-latency" class="metric-value">--s</span>
+          </div>
           <div class="metric-card">
             <span class="metric-label">Total Evaluated</span>
             <span id="metric-total-eval" class="metric-value">0</span>
@@ -158,7 +164,8 @@
         <div class="card-section">
           <h3>Evaluated Queries Log</h3>
           <div id="eval-history-list" class="eval-list">
-            <p class="empty-state">No queries evaluated in this session yet. Enable 'Run live RAGAS evaluation' in the sidebar to score responses in real time.</p>
+            <p class="empty-state">No queries evaluated in this session yet. Enable 'Run live RAGAS evaluation' in the
+              sidebar to score responses in real time.</p>
           </div>
         </div>
       </section>
@@ -168,7 +175,8 @@
         <div class="section-head">
           <div>
             <h2>Daily Reviewer Agent</h2>
-            <p class="section-desc">Automated system health briefing analyzing telemetry logs, corpus health, and technical debt.</p>
+            <p class="section-desc">Automated system health briefing analyzing telemetry logs, corpus health, and
+              technical debt.</p>
           </div>
           <button type="button" id="btn-refresh-reviewer" class="btn-ghost">Refresh Briefing</button>
         </div>
@@ -200,6 +208,7 @@
     </main>
   </div>
 
-  <script src="/static/app.js?v=5.2"></script>
+  <script src="/static/app.js?v=5.5"></script>
 </body>
+
 </html>

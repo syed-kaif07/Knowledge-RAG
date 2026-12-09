@@ -44,10 +44,11 @@ _stores = {
 }
 _ragas_session_history = []
 _chat_history = []
+_session_latencies = []
 
 
 def _record_chat_history(query: str, response_data: dict):
-    """Retains the 10 most recent conversation queries and responses."""
+    """Retains the 10 most recent conversation queries and records session latencies."""
     _chat_history.append({
         "query": query,
         "response": response_data,
@@ -55,6 +56,10 @@ def _record_chat_history(query: str, response_data: dict):
     })
     if len(_chat_history) > 10:
         _chat_history.pop(0)
+
+    latency_ms = response_data.get("latency_ms")
+    if isinstance(latency_ms, (int, float)):
+        _session_latencies.append(latency_ms)
 
 
 def get_store(mode: str):
@@ -229,9 +234,10 @@ def get_chat_history_endpoint():
 
 @app.delete("/api/chat/history")
 def clear_chat_history_endpoint():
-    global _chat_history, _ragas_session_history
+    global _chat_history, _ragas_session_history, _session_latencies
     _chat_history = []
     _ragas_session_history = []
+    _session_latencies = []
     return {"status": "cleared"}
 
 
@@ -293,7 +299,10 @@ async def upload_endpoint(files: List[UploadFile] = File(...)):
 
 @app.get("/api/evaluation/history")
 def eval_history_endpoint():
-    return {"history": _ragas_session_history}
+    return {
+        "history": _ragas_session_history,
+        "latencies": _session_latencies,
+    }
 
 
 @app.get("/api/reviewer/briefing")

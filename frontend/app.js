@@ -40,6 +40,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const metricAvgFaith = document.getElementById("metric-avg-faith");
   const metricAvgRel = document.getElementById("metric-avg-rel");
   const metricAvgUtil = document.getElementById("metric-avg-util");
+  const metricAvgLatency = document.getElementById("metric-avg-latency");
   const metricTotalEval = document.getElementById("metric-total-eval");
   const evalHistoryList = document.getElementById("eval-history-list");
 
@@ -617,6 +618,21 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/evaluation/history");
       const data = await res.json();
       evalHistory = data.history || [];
+
+      // Calculate Avg Latency across all chat queries (without requiring eval toggle), once > 3 queries exist
+      const serverLatencies = Array.isArray(data.latencies)
+        ? data.latencies.filter((v) => typeof v === "number" && !isNaN(v))
+        : [];
+      const localLatencies = getSavedHistory()
+        .map((turn) => turn?.response?.latency_ms)
+        .filter((v) => typeof v === "number" && !isNaN(v));
+      const allLatencies = serverLatencies.length >= localLatencies.length
+        ? serverLatencies
+        : localLatencies;
+
+      metricAvgLatency.textContent = allLatencies.length > 3
+        ? `${(allLatencies.reduce((acc, v) => acc + v, 0) / allLatencies.length / 1000).toFixed(2)}s`
+        : "--s";
 
       if (!evalHistory.length) {
         metricAvgFaith.textContent = "--%";
