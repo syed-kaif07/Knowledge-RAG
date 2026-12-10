@@ -27,7 +27,8 @@ __pycache__/
 *$py.class
 *.so
 
-# Temp files generated during upload
+# Source PDFs (hosted externally) and temp uploads
+docs/*.pdf
 docs/tmp*
 
 

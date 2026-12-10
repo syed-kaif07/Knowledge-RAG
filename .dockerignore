@@ -9,6 +9,7 @@ __pycache__/
 .env
 logs/
 *.log
+docs/*.pdf
 tests/
 .pytest_cache/
 eval_workflow/*.json

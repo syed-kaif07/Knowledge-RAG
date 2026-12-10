@@ -69,7 +69,7 @@ RAG/
 │   └── error_handler.py          # Structured file and console logging
 ├── eval_workflow/
 │   └── run_baseline_eval.py      # Automated 20-question benchmark evaluation script
-├── docs/                         # Raw PDF documents
+├── docs/                         # Local folder for source PDFs (gitignored; hosted on Google Drive)
 ├── parsed_docs/llamaparse/       # Converted Markdown documents
 ├── chroma_db/                    # PyPDF Chroma database
 ├── chroma_db_llamaparse/         # LlamaParse Chroma database
@@ -111,6 +111,9 @@ GROQ_API_KEY=your_groq_api_key
 LLAMA_CLOUD_API_KEY=your_llama_cloud_api_key
 MONGO_URI=your_mongodb_atlas_uri
 ```
+
+### 3. Research Papers Corpus (PDFs)
+Pre-converted Markdown files are already included in `parsed_docs/llamaparse/` for immediate indexing. If you want the original source PDFs (for PyPDF mode or re-parsing), download them from the [Google Drive Corpus Folder](https://drive.google.com/drive/folders/14k1n5vceTKY6ElrqGzmIa9_v8s1jGcFc?usp=drive_link) into `docs/`.
 
 ---
 
