@@ -39,7 +39,8 @@ RAG_PROMPT = ChatPromptTemplate.from_messages([
      "3. If the answer cannot be found completely in <retrieved_context>, output exactly:\n"
      f"   '{FALLBACK_SENTENCE}'\n"
      "4. If the papers partially answer the question, state what is found with citations, and state clearly what is not found.\n"
-     "5. When citing, cite only filenames appearing in <retrieved_context> using [Source: filename].\n\n"
+     "5. When citing, cite only filenames appearing in <retrieved_context> using [Source: filename].\n"
+     "6. Whenever you answer the question from <retrieved_context> (never append this to the fallback sentence or a refusal), end with one final line on its own paragraph starting with 'Quick Point:' stating in 1 concise grounded sentence why it matters or the key point to remember.\n\n"
      "<retrieved_context>\n{context}\n</retrieved_context>"),
     ("human", "<user_query>\n{question}\n</user_query>"),
 ])
@@ -243,4 +244,4 @@ def generate_answer(question: str, docs: list[Document], return_provider: bool =
             base = 1.5 if is_overloaded else 0.8
             backoff = min(base * (2 ** attempt), 6.0) + random.uniform(0.1, 0.4)
             logger.warning("NVIDIA generation attempt %d failed (%s). Retrying in %.2fs...", attempt + 1, e, backoff)
-            time.sleep(backoff)
+            time.sleep(backoff)

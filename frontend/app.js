@@ -209,7 +209,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (line) {
-          if (line.startsWith("- ") || line.startsWith("* ")) {
+          const quickPointMatch = line.match(/^(?:[-*]\s+)?(?:<strong>)?(Quick Point|Why It Matters|Point to Remember)(?::<\/strong>|<\/strong>\s*:|:)\s*(.+)$/i);
+          if (quickPointMatch) {
+            processed.push(
+              `<div class="quick-point-callout"><span class="quick-point-label">${quickPointMatch[1]}</span><span class="quick-point-text">${quickPointMatch[2]}</span></div>`
+            );
+          } else if (line.startsWith("- ") || line.startsWith("* ")) {
             processed.push(`<li>${line.substring(2)}</li>`);
           } else if (!line.startsWith("<h") && !line.startsWith("<div") && !line.startsWith("</div") && !line.startsWith("<pre")) {
             processed.push(`<p>${line}</p>`);

@@ -2,6 +2,7 @@
 import hashlib
 import logging
 import random
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +16,19 @@ logger = logging.getLogger(__name__)
 # Module-level cached reranker singleton with thread safety
 _reranker_instance = None
 _reranker_lock = threading.Lock()
-MAX_RERANK_CANDIDATES = 15
+MAX_RERANK_CANDIDATES = 25
+
+# Minimal standard English stopwords stripped before dense/sparse retrieval
+# so grammatical filler does not overwhelm rare technical keywords in BM25 or embeddings.
+_SEARCH_STOPWORDS = {
+    "i", "me", "my", "we", "you", "your", "he", "she", "it", "its", "they", "them",
+    "a", "an", "the", "and", "or", "but", "if", "in", "on", "at", "to", "for",
+    "of", "with", "by", "from", "as", "is", "am", "are", "was", "were", "be",
+    "been", "being", "have", "has", "had", "do", "does", "did", "can", "could",
+    "would", "should", "will", "just", "not", "no", "this", "that", "these", "those",
+    "there", "here", "about", "into", "what", "which", "who",
+    "don", "dont", "didn", "didnt", "ive", "im", "youre", "basically", "really",
+}
 
 
 def get_reranker():
@@ -123,21 +136,72 @@ def _fetch_sparse_safe(sparse, query: str):
         return []
 
 
+def _extract_search_query(query: str) -> str:
+    """
+    Distills conversational questions into a focused technical search query
+    by stripping contractions and grammatical filler while preserving domain terms.
+    """
+    cleaned = re.sub(r"(?i)\b(?:can|won)['’]t\b", "", query)
+    cleaned = re.sub(r"(?i)n['’]t\b", "", cleaned)
+    cleaned = re.sub(r"(?i)['’](?:s|ve|ll|re|d|m)\b", "", cleaned)
+    tokens = re.findall(r"[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*", cleaned)
+    kept = [t for t in tokens if t.lower() not in _SEARCH_STOPWORDS and len(t) > 1]
+    return " ".join(kept) if kept else query
+
+
+def _find_title_intro_chunks(query: str, bm25_retriever, max_per_source: int = 3) -> list:
+    """
+    Detects when a query names a specific paper or title in the corpus and ensures
+    that paper's introductory/abstract chunks are included in the rerank pool.
+    """
+    docs = getattr(bm25_retriever, "docs", None)
+    if not docs:
+        return []
+
+    q_norm = re.sub(r"[^a-z0-9]+", " ", query.lower())
+    q_tokens = {t for t in q_norm.split() if len(t) >= 3 and t not in _SEARCH_STOPWORDS}
+    if not q_tokens:
+        return []
+
+    by_source = {}
+    for doc in docs:
+        src = doc.metadata.get("source", "")
+        by_source.setdefault(src, []).append(doc)
+
+    matched = []
+    for src, src_docs in by_source.items():
+        stem_norm = re.sub(r"[^a-z0-9]+", " ", src.rsplit(".", 1)[0].lower())
+        stem_tokens = [t for t in stem_norm.split() if len(t) >= 3 and t not in _SEARCH_STOPWORDS]
+        h1_texts = " ".join(str(d.metadata.get("Header 1") or "") for d in src_docs[:5])
+        title_norm = stem_norm + " " + re.sub(r"[^a-z0-9]+", " ", h1_texts.lower())
+        title_tokens = {t for t in title_norm.split() if len(t) >= 3 and t not in _SEARCH_STOPWORDS}
+
+        overlap = q_tokens & title_tokens
+        stem_exact_hit = any(t in q_tokens and len(t) >= 4 for t in stem_tokens)
+        if len(overlap) >= 2 or stem_exact_hit:
+            # Skip tiny header/preprint stubs and take early overview chunks
+            substantive = [d for d in src_docs[:8] if len(d.page_content.strip()) > 120]
+            matched.extend(substantive[:max_per_source])
+
+    return matched
+
+
 def retrieve(query, vectorstore, bm25_retriever, use_rerank=True):
     """
     Optimized hybrid retrieval pipeline:
-    1. Parallel execution of Dense (vector) with backoff retry and Sparse (BM25) search.
-    2. Reciprocal Rank Fusion (RRF) with stable document deduplication.
-    3. Candidate pool capping (top 15) to minimize WAN payload to Cohere.
-    4. Reranking via thread-safe singleton Cohere client with explicit top_n capping.
+    1. Distills conversational phrasing to a clean search query for dense + BM25 retrieval.
+    2. Parallel execution of Dense (vector) with backoff retry and Sparse (BM25) search.
+    3. Reciprocal Rank Fusion (RRF) merged with title-matched abstract/intro chunks.
+    4. Reranking via thread-safe singleton Cohere client against original user query.
     5. Graceful fallback to RRF candidates on network or API failures.
     """
     dense, sparse = build_hybrid_retriever(vectorstore, bm25_retriever)
+    search_query = _extract_search_query(query)
 
     # 1. Fetch dense and sparse results concurrently in background threads
     with ThreadPoolExecutor(max_workers=2) as executor:
-        future_dense = executor.submit(_fetch_dense_with_retry, dense, query)
-        future_sparse = executor.submit(_fetch_sparse_safe, sparse, query)
+        future_dense = executor.submit(_fetch_dense_with_retry, dense, search_query)
+        future_sparse = executor.submit(_fetch_sparse_safe, sparse, search_query)
         dense_docs = future_dense.result()
         sparse_docs = future_sparse.result()
 
@@ -145,15 +209,23 @@ def retrieve(query, vectorstore, bm25_retriever, use_rerank=True):
     if not dense_docs and not sparse_docs:
         raise RuntimeError("Both dense vector search and sparse BM25 search failed to retrieve any documents.")
 
-    # 2. Merge with Reciprocal Rank Fusion
+    # 2. Merge with Reciprocal Rank Fusion and inject intro chunks for named papers
     merged = reciprocal_rank_fusion(dense_docs, sparse_docs)
+    intro_docs = _find_title_intro_chunks(query, bm25_retriever)
+
+    seen_keys = set()
+    candidates = []
+    for doc in intro_docs + merged:
+        key = _get_doc_key(doc)
+        if key not in seen_keys:
+            seen_keys.add(key)
+            candidates.append(doc)
+        if len(candidates) >= MAX_RERANK_CANDIDATES:
+            break
 
     # 3. Optional or fallback reranking
-    if not use_rerank or not merged:
-        return merged[:RERANK_TOP_N]
-
-    # Pre-filter to top candidate pool to reduce WAN payload & latency
-    candidates = merged[:MAX_RERANK_CANDIDATES]
+    if not use_rerank or not candidates:
+        return candidates[:RERANK_TOP_N]
 
     try:
         reranker = get_reranker()
@@ -163,4 +235,4 @@ def retrieve(query, vectorstore, bm25_retriever, use_rerank=True):
     except Exception as e:
         logger.warning("Cohere reranking failed (%s), falling back to top RRF results.", e)
         return candidates[:RERANK_TOP_N]
-
+

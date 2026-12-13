@@ -72,3 +72,9 @@ query > filter > tier-1 if negative/jailbreak attempt > abort the query >
 if not pass > generate response > if below threshold abort the response if not pass > filter final response that is to check for any leakage if not generate a response.
 
 3-tier guardrail system.
+
+----------------------------------------------------------
+
+13-DEC-2026 - 
+
+added set-5 queries, to evaluate human conversational queries. 
