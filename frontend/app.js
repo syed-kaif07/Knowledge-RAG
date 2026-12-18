@@ -10,6 +10,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Chat Elements
   const chatForm = document.getElementById("chat-form");
   const userInput = document.getElementById("user-input");
+  const inputSuggestionOverlay = document.getElementById("input-suggestion-overlay");
   const chatMessages = document.getElementById("chat-messages");
   const btnSend = document.getElementById("btn-send");
   const btnClearChat = document.getElementById("btn-clear-chat");
@@ -493,6 +494,58 @@ document.addEventListener("DOMContentLoaded", () => {
   // Restore chat history on initial page load / refresh
   loadChatHistory();
 
+  // Top 5 Suggested Questions Input Placeholder Loop (2s display -> disappear -> next)
+  const SUGGESTED_QUESTIONS = [
+    "What is Retrieval-Augmented Generation (RAG), and how does it work?",
+    "What is Self-RAG, and how does it decide when retrieval is necessary?",
+    "What is A-RAG, and how do its hierarchical retrieval interfaces work?",
+    "How do ReAct and Reflexion differ in agent reasoning and feedback?",
+    "What is ToolLLM, and how does it enable LLMs to master real-world APIs?",
+  ];
+
+  function startInputSuggestionLoop() {
+    if (!inputSuggestionOverlay || !userInput) return;
+
+    let suggestionIdx = 0;
+    let holdTimer = null;
+    let nextTimer = null;
+
+    function syncVisibility() {
+      inputSuggestionOverlay.classList.toggle("is-typed", userInput.value.length > 0);
+    }
+
+    function showNextSuggestion() {
+      clearTimeout(holdTimer);
+      clearTimeout(nextTimer);
+
+      inputSuggestionOverlay.classList.remove("disappearing", "visible");
+      inputSuggestionOverlay.textContent = SUGGESTED_QUESTIONS[suggestionIdx];
+      void inputSuggestionOverlay.offsetWidth;
+
+      // Trigger smooth appear on next animation frame
+      requestAnimationFrame(() => {
+        inputSuggestionOverlay.classList.add("visible");
+      });
+
+      // Keep visible for 2 seconds, then disappear cleanly before advancing
+      holdTimer = setTimeout(() => {
+        inputSuggestionOverlay.classList.remove("visible");
+        inputSuggestionOverlay.classList.add("disappearing");
+
+        nextTimer = setTimeout(() => {
+          suggestionIdx = (suggestionIdx + 1) % SUGGESTED_QUESTIONS.length;
+          showNextSuggestion();
+        }, 500);
+      }, 2000);
+    }
+
+    userInput.addEventListener("input", syncVisibility);
+    syncVisibility();
+    showNextSuggestion();
+  }
+
+  startInputSuggestionLoop();
+
   // Chat Submission
   chatForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -502,6 +555,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Render user query pill
     renderUserRow(query);
     userInput.value = "";
+    userInput.dispatchEvent(new Event("input"));
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
     // Append Loading Assistant Message

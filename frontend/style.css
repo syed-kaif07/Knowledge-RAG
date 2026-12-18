@@ -959,8 +959,18 @@ button {
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7);
 }
 
-.chat-form input {
+.chat-input-stage {
+  position: relative;
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.chat-form input {
+  position: relative;
+  z-index: 2;
+  width: 100%;
   background: transparent;
   border: 0;
   outline: none;
@@ -971,6 +981,37 @@ button {
 
 .chat-form input::placeholder {
   color: #636366;
+}
+
+.input-suggestion-overlay {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  z-index: 1;
+  pointer-events: none;
+  font-size: 14px;
+  color: #71717a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+.input-suggestion-overlay.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.input-suggestion-overlay.disappearing {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.input-suggestion-overlay.is-typed {
+  opacity: 0 !important;
+  transition: none;
 }
 
 .btn-send-pill {
