@@ -1069,6 +1069,78 @@ button {
   grid-template-columns: repeat(5, 1fr);
 }
 
+/* Chunk Counts Box in Evaluation Dashboard */
+.chunk-counts-box {
+  margin-bottom: 20px;
+}
+
+.chunk-counts-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.chunk-counts-header h3 {
+  margin-bottom: 0;
+}
+
+.chunk-counts-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.chunk-counts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.chunk-count-item {
+  background: #0d0d0f;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chunk-count-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.chunk-mode-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.chunk-mode-tag.llamaparse {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.chunk-mode-tag.pypdf {
+  color: #a1a1aa;
+  background: #171719;
+  border-color: #27272a;
+}
+
+.chunk-count-value {
+  font-size: 24px;
+  font-weight: 650;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+
 .metric-card {
   background: var(--bg-card);
   border: 1px solid var(--border-soft);

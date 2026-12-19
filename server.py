@@ -3,6 +3,7 @@
 
 import os
 import time
+import chromadb
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, FileResponse
@@ -20,8 +21,8 @@ from src.markdown_ingestion import (
 from src.retrieval import retrieve
 from src.generation import generate_answer, get_sources
 from src.config import (
-    CHROMA_DIR, BM25_PKL,
-    CHROMA_DIR_LLAMAPARSE, BM25_PKL_LLAMAPARSE,
+    CHROMA_DIR, COLLECTION_NAME, BM25_PKL,
+    CHROMA_DIR_LLAMAPARSE, COLLECTION_NAME_LLAMAPARSE, BM25_PKL_LLAMAPARSE,
     DOCS_DIR, COHERE_RELEVANCE_THRESHOLD
 )
 from src.guardrails import (
@@ -297,11 +298,37 @@ async def upload_endpoint(files: List[UploadFile] = File(...)):
     return {"saved": saved, "count": len(saved)}
 
 
+def _count_chroma_chunks(mode: str, chroma_dir: str, collection_name: str) -> int:
+    """Returns indexed chunk count from cached store or local Chroma persistence without network calls."""
+    cached_vs = _stores.get(mode, {}).get("vs")
+    if cached_vs is not None and hasattr(cached_vs, "_collection"):
+        try:
+            return int(cached_vs._collection.count())
+        except Exception:
+            pass
+    if os.path.exists(chroma_dir):
+        try:
+            client = chromadb.PersistentClient(path=chroma_dir)
+            col = client.get_collection(collection_name)
+            return int(col.count())
+        except Exception:
+            return 0
+    return 0
+
+
+def get_chunk_counts() -> dict:
+    return {
+        "llamaparse": _count_chroma_chunks("llamaparse", CHROMA_DIR_LLAMAPARSE, COLLECTION_NAME_LLAMAPARSE),
+        "pypdf": _count_chroma_chunks("pypdf", CHROMA_DIR, COLLECTION_NAME),
+    }
+
+
 @app.get("/api/evaluation/history")
 def eval_history_endpoint():
     return {
         "history": _ragas_session_history,
         "latencies": _session_latencies,
+        "chunk_counts": get_chunk_counts(),
     }
 
 

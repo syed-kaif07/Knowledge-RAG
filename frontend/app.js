@@ -43,6 +43,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const metricAvgUtil = document.getElementById("metric-avg-util");
   const metricAvgLatency = document.getElementById("metric-avg-latency");
   const metricTotalEval = document.getElementById("metric-total-eval");
+  const evalChunksLlama = document.getElementById("eval-chunks-llamaparse");
+  const evalChunksPypdf = document.getElementById("eval-chunks-pypdf");
   const evalHistoryList = document.getElementById("eval-history-list");
 
   // State
@@ -677,6 +679,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const res = await fetch("/api/evaluation/history");
       const data = await res.json();
       evalHistory = data.history || [];
+
+      // Populate available vector store chunk counts for LlamaParse and PyPDF
+      if (data.chunk_counts) {
+        if (evalChunksLlama) {
+          const lp = Number(data.chunk_counts.llamaparse ?? 0);
+          evalChunksLlama.textContent = Number.isFinite(lp) ? lp.toLocaleString() : "--";
+        }
+        if (evalChunksPypdf) {
+          const pp = Number(data.chunk_counts.pypdf ?? 0);
+          evalChunksPypdf.textContent = Number.isFinite(pp) ? pp.toLocaleString() : "--";
+        }
+      }
 
       // Calculate Avg Latency across all chat queries (without requiring eval toggle), once > 3 queries exist
       const serverLatencies = Array.isArray(data.latencies)

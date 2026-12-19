@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Knowledge RAG</title>
-  <link rel="stylesheet" href="/static/style.css?v=5.7" />
+  <link rel="stylesheet" href="/static/style.css?v=5.8" />
 </head>
 
 <body>
@@ -164,6 +164,29 @@
           </div>
         </div>
 
+        <div class="card-section chunk-counts-box">
+          <div class="chunk-counts-header">
+            <h3>Indexed Vector Store Chunks</h3>
+            <span class="chunk-counts-note">Available across dual pipelines</span>
+          </div>
+          <div class="chunk-counts-grid">
+            <div class="chunk-count-item">
+              <div class="chunk-count-top">
+                <span class="metric-label">LlamaParse Chunks</span>
+                <span class="chunk-mode-tag llamaparse">Markdown Docs</span>
+              </div>
+              <span id="eval-chunks-llamaparse" class="chunk-count-value">--</span>
+            </div>
+            <div class="chunk-count-item">
+              <div class="chunk-count-top">
+                <span class="metric-label">PyPDF Chunks</span>
+                <span class="chunk-mode-tag pypdf">Standard PDFs</span>
+              </div>
+              <span id="eval-chunks-pypdf" class="chunk-count-value">--</span>
+            </div>
+          </div>
+        </div>
+
         <div class="card-section">
           <h3>Evaluated Queries Log</h3>
           <div id="eval-history-list" class="eval-list">
@@ -211,7 +234,7 @@
     </main>
   </div>
 
-  <script src="/static/app.js?v=5.7"></script>
+  <script src="/static/app.js?v=5.8"></script>
 </body>
 
 </html>
