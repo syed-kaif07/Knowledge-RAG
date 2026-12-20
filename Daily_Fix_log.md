@@ -75,6 +75,14 @@ if not pass > generate response > if below threshold abort the response if not p
 
 ----------------------------------------------------------
 
-13-DEC-2026 - 
+13-DEC-2026
 
 added set-5 queries, to evaluate human conversational queries. 
+
+---------------------------------------------------------
+
+20-DEC-2026
+
+1. Add 10 research papers, add tested SET-6 queries.
+2. change embedding model `nvidia/nemotron-3.5-embed-1b` to `perplexity/pplx-embed-v1-4b`
+

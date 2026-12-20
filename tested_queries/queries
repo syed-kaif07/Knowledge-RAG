@@ -49,3 +49,17 @@ SET-5 (Human-Like Casual Overviews - Quick Topic Summaries)
 8. Can you give me a quick, high-level rundown of the Multi-Agent Collaboration paper? I just want to understand the core concept of how multiple AI agents work together.
 9. What is the PlanBench paper basically testing? I don't need the math—just tell me in simple terms what it asks AI models to do and what the takeaway is.
 10. I keep hearing about RAG (Retrieval-Augmented Generation) in AI. Based on the original RAG paper here, can you give me a quick summary of the whole concept for someone new to it?
+
+
+SET-6 (New Foundational Papers)
+
+1. Can you explain Attention Is All You Need simply—what is the Transformer and why did it replace older RNNs?
+2. What makes BERT special, and how does reading text in both directions help it understand language better?
+3. How does Chain-of-Thought prompting help AI models solve reasoning problems better step by step?
+4. How do Diffusion models actually generate images from random noise in simple terms?
+5. What did the GPT-3 few-shot learning paper prove about teaching AI models new tasks just from examples in a prompt?
+6. How does CLIP connect images and text so an AI can recognize new things without extra training?
+7. What is LoRA, and how does it let people fine-tune huge AI models without training every weight?
+8. How does Toolformer let a language model figure out on its own when and how to use tools or APIs?
+9. What is the main takeaway of the Chinchilla paper about balancing model size and training data?
+10. How does InstructGPT use human feedback to make AI models actually follow instructions better?

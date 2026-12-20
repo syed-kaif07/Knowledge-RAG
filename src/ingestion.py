@@ -5,11 +5,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pymongo import MongoClient
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
 from langchain_community.retrievers import BM25Retriever
 from langchain_mongodb import MongoDBAtlasVectorSearch
+from src.embeddings import get_embeddings
 from src.config import (
-    NVIDIA_API_KEY, EMBED_MODEL,
+    EMBED_MODEL,
     CHUNK_SIZE, CHUNK_OVERLAP,
     DOCS_DIR, MONGO_URI, MONGO_DB_NAME,
     MONGO_COLLECTION_PYPDF, MONGO_VECTOR_INDEX_NAME,
@@ -18,9 +18,8 @@ from src.config import (
 
 INDEXED_FILES_LOG = "indexed_files.txt"
 
-# Module-level cached singletons
+# Module-level cached Mongo client singleton
 _mongo_client = None
-_embeddings = None
 
 
 def get_mongo_client():
@@ -35,17 +34,6 @@ def get_mongo_client():
 def get_mongo_collection():
     client = get_mongo_client()
     return client[MONGO_DB_NAME][MONGO_COLLECTION_PYPDF]
-
-
-def get_embeddings():
-    global _embeddings
-    if _embeddings is None:
-        _embeddings = NVIDIAEmbeddings(
-            model=EMBED_MODEL,
-            api_key=NVIDIA_API_KEY,
-            truncate="END",
-        )
-    return _embeddings
 
 
 def get_indexed_files():
@@ -129,9 +117,10 @@ def build_vectorstore(chunks, batch_size=100):
             print(f"    Indexed batch {i // batch_size + 1}/{(len(chunks) - 1) // batch_size + 1}")
 
     try:
-        # Create vector search index if it doesn't already exist
-        vectorstore.create_vector_search_index(dimensions=2048)
-        print("  Atlas vector search index configured.")
+        # Derive vector dimension dynamically for the configured embedding model
+        embed_dim = len(embeddings.embed_query("dimension probe"))
+        vectorstore.create_vector_search_index(dimensions=embed_dim)
+        print(f"  Atlas vector search index configured (dimensions={embed_dim}).")
     except Exception as e:
         # If already exists or created via Atlas UI, log and proceed
         print(f"  Vector search index status: {e}")
@@ -217,4 +206,4 @@ def ingest_pipeline():
         save_indexed_file(f)
 
     print(f"Done. {len(chunks)} new chunks indexed into MongoDB Atlas.")
-    return vs, bm25, len(chunks)
+    return vs, bm25, len(chunks)

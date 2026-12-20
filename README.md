@@ -13,7 +13,7 @@ Production-grade Retrieval-Augmented Generation (RAG) system for querying AI and
   - LlamaParse index stored in local `chroma_db_llamaparse/` and `bm25_llamaparse.pkl`.
   - PyPDF index stored in MongoDB Atlas Vector Search / `chroma_db/` and `bm25.pkl`.
 - **Hybrid Retrieval & Reranking**:
-  - Combines dense semantic search (`nvidia/nemotron-3.5-embed-1b`) and sparse lexical search (`rank-bm25`) using Reciprocal Rank Fusion ($k=60$).
+  - Combines dense semantic search (`perplexity/pplx-embed-v1-4b` via OpenRouter) and sparse lexical search (`rank-bm25`) using Reciprocal Rank Fusion ($k=60$).
   - Top 15 fused candidates reranked to top 5 via Cohere (`rerank-english-v3.0`).
 - **3-Tier Guardrail System**:
   - **Tier 1 (Input Firewall)**: Unicode NFKC normalization, length capping (1,000 chars), and bounded regex filters blocking prompt injections, persona hijacks, and DDL/SQL attacks before retrieval.
@@ -40,7 +40,7 @@ Production-grade Retrieval-Augmented Generation (RAG) system for querying AI and
 | :--- | :--- |
 | **Primary LLM** | NVIDIA NIM (`nvidia/nemotron-3.5-lightning-30b-a3b`) |
 | **Failover LLM** | Groq (`openai/gpt-oss-120b`) |
-| **Embeddings** | NVIDIA NIM (`nvidia/nemotron-3.5-embed-1b`) |
+| **Embeddings** | OpenRouter (`perplexity/pplx-embed-v1-4b`) |
 | **Vector DB** | ChromaDB & MongoDB Atlas Vector Search |
 | **Sparse Search** | BM25 (`rank-bm25`) |
 | **Reranker** | Cohere (`rerank-english-v3.0`) |
@@ -108,6 +108,7 @@ Create a `.env` file in the root directory:
 NVIDIA_API_KEY=your_nvidia_api_key
 COHERE_API_KEY=your_cohere_api_key
 GROQ_API_KEY=your_groq_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
 LLAMA_CLOUD_API_KEY=your_llama_cloud_api_key
 MONGO_URI=your_mongodb_atlas_uri
 ```

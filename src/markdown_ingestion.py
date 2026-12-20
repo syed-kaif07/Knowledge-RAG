@@ -3,11 +3,11 @@ import os
 import pickle
 from langchain_core.documents import Document
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
-from langchain_nvidia_ai_endpoints import NVIDIAEmbeddings
 from langchain_chroma import Chroma
 from langchain_community.retrievers import BM25Retriever
+from src.embeddings import get_embeddings
 from src.config import (
-    NVIDIA_API_KEY, EMBED_MODEL,
+    EMBED_MODEL,
     CHUNK_SIZE, CHUNK_OVERLAP,
     CHROMA_DIR_LLAMAPARSE, COLLECTION_NAME_LLAMAPARSE,
     BM25_PKL_LLAMAPARSE, INDEXED_LOG_LLAMAPARSE,
@@ -96,14 +96,6 @@ def chunk_markdown_documents(docs):
     return all_chunks
 
 
-def get_embeddings():
-    return NVIDIAEmbeddings(
-        model=EMBED_MODEL,
-        api_key=NVIDIA_API_KEY,
-        truncate="END",
-    )
-
-
 def build_llamaparse_vectorstore(chunks):
     print("  Building LlamaParse vector store in ChromaDB...")
     embeddings = get_embeddings()
@@ -169,18 +161,32 @@ def ingest_llamaparse_pipeline():
         return None, None, 0
 
     print(f"Found {len(new_files)} new Markdown file(s): {new_files}")
-    docs = load_markdown_documents(new_files)
-    chunks = chunk_markdown_documents(docs)
+    total_chunks = 0
+    vs = None
 
-    if os.path.exists(CHROMA_DIR_LLAMAPARSE) and os.listdir(CHROMA_DIR_LLAMAPARSE):
-        vs = append_to_llamaparse_vectorstore(chunks)
-    else:
-        vs = build_llamaparse_vectorstore(chunks)
+    for file_name in new_files:
+        docs = load_markdown_documents([file_name])
+        chunks = chunk_markdown_documents(docs)
+        if not chunks:
+            save_indexed_llamaparse_file(file_name)
+            continue
+
+        try:
+            if os.path.exists(CHROMA_DIR_LLAMAPARSE) and os.listdir(CHROMA_DIR_LLAMAPARSE):
+                vs = append_to_llamaparse_vectorstore(chunks)
+            else:
+                vs = build_llamaparse_vectorstore(chunks)
+        except Exception as e:
+            if "dimension" in str(e).lower():
+                raise RuntimeError(
+                    f"ChromaDB embedding dimension mismatch when indexing '{file_name}' with '{EMBED_MODEL}'. "
+                    f"Remove '{CHROMA_DIR_LLAMAPARSE}' and '{INDEXED_LOG_LLAMAPARSE}', then re-run indexing to rebuild with the new embedding model. Details: {e}"
+                ) from e
+            raise
+
+        save_indexed_llamaparse_file(file_name)
+        total_chunks += len(chunks)
 
     bm25 = build_llamaparse_bm25_from_scratch()
-
-    for f in new_files:
-        save_indexed_llamaparse_file(f)
-
-    print(f"Done. {len(chunks)} new Markdown chunks indexed.")
-    return vs, bm25, len(chunks)
+    print(f"Done. {total_chunks} new Markdown chunks indexed.")
+    return vs, bm25, total_chunks

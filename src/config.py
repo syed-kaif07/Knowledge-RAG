@@ -5,10 +5,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # API Keys & Database URI
-NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY")
-COHERE_API_KEY = os.getenv("COHERE_API_KEY")
-GROQ_API_KEY   = os.getenv("GROQ_API_KEY")
-MONGO_URI      = os.getenv("MONGO_URI")
+NVIDIA_API_KEY     = os.getenv("NVIDIA_API_KEY")
+COHERE_API_KEY     = os.getenv("COHERE_API_KEY")
+GROQ_API_KEY       = os.getenv("GROQ_API_KEY")
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+MONGO_URI          = os.getenv("MONGO_URI")
 
 # MongoDB Atlas Configuration
 MONGO_DB_NAME                 = "knowledge_rag"
@@ -18,7 +19,7 @@ MONGO_VECTOR_INDEX_NAME       = "vector_index"
 MONGO_SEARCH_INDEX_NAME       = "search_index"
 
 # Models
-EMBED_MODEL    = "nvidia/nemotron-3.5-embed-1b"
+EMBED_MODEL    = "perplexity/pplx-embed-v1-4b"
 LLM_MODEL      = "nvidia/nemotron-3.5-lightning-30b-a3b"
 GROQ_LLM_MODEL = "openai/gpt-oss-120b"
 

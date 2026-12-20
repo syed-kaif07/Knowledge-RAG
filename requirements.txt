@@ -20,4 +20,5 @@ langchain-groq>=1.0.0
 fastapi>=0.115.0
 uvicorn>=0.30.0
 python-multipart>=0.0.12
+requests>=2.31.0
 

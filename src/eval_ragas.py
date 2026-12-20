@@ -27,8 +27,9 @@ from ragas.metrics import (
 )
 from ragas.llms import LangchainLLMWrapper
 from ragas.embeddings import LangchainEmbeddingsWrapper
-from langchain_nvidia_ai_endpoints import ChatNVIDIA, NVIDIAEmbeddings
-from src.config import NVIDIA_API_KEY, LLM_MODEL, EMBED_MODEL
+from langchain_nvidia_ai_endpoints import ChatNVIDIA
+from src.config import NVIDIA_API_KEY, LLM_MODEL
+from src.embeddings import get_embeddings
 
 
 def get_evaluator_llm():
@@ -44,12 +45,7 @@ def get_evaluator_llm():
 
 def get_evaluator_embeddings():
     """Embeddings provider for vector-based evaluation metrics like answer_relevancy."""
-    return LangchainEmbeddingsWrapper(
-        NVIDIAEmbeddings(
-            model=EMBED_MODEL,
-            api_key=NVIDIA_API_KEY,
-        )
-    )
+    return LangchainEmbeddingsWrapper(get_embeddings())
 
 
 def _clean_metric_score(val) -> float:
