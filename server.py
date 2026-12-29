@@ -4,7 +4,7 @@
 import os
 import time
 import chromadb
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel
@@ -37,6 +37,13 @@ from src.reviewer import scan_telemetry, scan_corpus_health, generate_daily_brie
 logger = setup_logging()
 
 app = FastAPI(title="Knowledge RAG API", version="2.5.0")
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    """Logs internal tracebacks to logs/app.log and prevents raw system errors from reaching the UI."""
+    err = log_api_error(f"Unhandled ({request.url.path})", exc)
+    return JSONResponse(status_code=500, content={"error": err})
 
 # In-memory store cache to prevent reloading per request
 _stores = {

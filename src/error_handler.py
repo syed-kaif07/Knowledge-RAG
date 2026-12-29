@@ -171,6 +171,13 @@ def log_api_error(stage: str, exc: Exception, query: str | None = None) -> dict:
             exc_info=True,
         )
 
+    if timeout:
+        user_message = "The request timed out while waiting for the AI service. Please try again."
+    elif overloaded:
+        user_message = "The AI service is temporarily busy. Please try again shortly."
+    else:
+        user_message = "Something went wrong while processing your request. Please try again."
+
     return {
         "is_timeout": timeout,
         "is_overloaded": overloaded,
@@ -179,6 +186,7 @@ def log_api_error(stage: str, exc: Exception, query: str | None = None) -> dict:
         "host": host,
         "timeout_sec": timeout_sec,
         "error_type": type(exc).__name__,
-        "details": f"{type(exc).__name__}: {exc}",
+        "details": user_message,
+        "user_message": user_message,
         "log_file": LOG_FILE,
     }

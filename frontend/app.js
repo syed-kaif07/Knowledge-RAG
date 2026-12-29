@@ -313,7 +313,24 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function getSafeErrorMessage(errorObj, fallbackMessage) {
+    const fallback = fallbackMessage || "Something went wrong while processing your request. Please try again.";
+    if (!errorObj) return fallback;
+    if (errorObj.is_timeout) return "The request timed out while waiting for a response. Please try again.";
+    if (errorObj.is_overloaded) return "The AI service is temporarily busy. Please try again shortly.";
+
+    const raw = typeof errorObj === "string"
+      ? errorObj
+      : (errorObj.user_message || errorObj.details || "");
+    if (!raw) return fallback;
+
+    // Never expose Python exceptions, stack traces, memory addresses, or internal URLs in the UI
+    const isSystemError = /\b(?:RuntimeError|ValueError|TypeError|KeyError|AttributeError|IndexError|OSError|ConnectionError|TimeoutError|ReadTimeout|HTTPError|Exception|Traceback)\b|0x[0-9a-f]+|https?:\/\/|C:\\|\/src\//i.test(raw);
+    return isSystemError ? fallback : raw;
+  }
+
   function saveChatTurn(query, responseData) {
+    if (!responseData || responseData.error) return;
     try {
       const history = getSavedHistory();
       history.push({
@@ -345,9 +362,10 @@ document.addEventListener("DOMContentLoaded", () => {
     assistantRow.className = "message-row assistant-row";
 
     if (data.error) {
+      const safeMsg = getSafeErrorMessage(data.error, "Unable to generate an answer right now. Please try again.");
       assistantRow.innerHTML = `
         <div class="message-body assistant-body" style="color:var(--danger);">
-          <p>${escapeHtml(data.error.details || "An error occurred while generating the answer.")}</p>
+          <p>${escapeHtml(safeMsg)}</p>
         </div>
       `;
     } else {
@@ -446,6 +464,17 @@ document.addEventListener("DOMContentLoaded", () => {
       } catch (e) {
         // Fallback silently if offline
       }
+    }
+
+    // Filter out any previously cached error turns so old system errors do not reappear
+    const cleanHistory = (history || []).filter((turn) => turn && turn.response && !turn.response.error);
+    if (cleanHistory.length !== (history || []).length) {
+      try {
+        localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(cleanHistory));
+      } catch (e) {
+        // Ignore storage write errors
+      }
+      history = cleanHistory;
     }
 
     if (!history || history.length === 0) {
@@ -594,6 +623,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Save to persistent storage (keeps last 10 queries)
       saveChatTurn(query, data);
     } catch (err) {
+      console.error("Chat request failed:", err);
       const loader = document.getElementById(loaderId);
       if (loader) loader.remove();
 
@@ -601,7 +631,7 @@ document.addEventListener("DOMContentLoaded", () => {
       errRow.className = "message-row assistant-row";
       errRow.innerHTML = `
         <div class="message-body assistant-body" style="color:var(--danger);">
-          <p>Network error: ${escapeHtml(err.message)}</p>
+          <p>Unable to reach the server right now. Please try again.</p>
         </div>
       `;
       chatMessages.appendChild(errRow);
@@ -635,7 +665,8 @@ document.addEventListener("DOMContentLoaded", () => {
       pdfUpload.value = "";
       checkStatus();
     } catch (err) {
-      ingestStatus.textContent = "Upload failed: " + err.message;
+      console.error("Upload failed:", err);
+      ingestStatus.textContent = "Upload could not be completed. Please try again.";
       ingestStatus.className = "helper-text error";
     }
   });
@@ -658,7 +689,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const data = await res.json();
       if (data.error) {
-        ingestStatus.textContent = "Indexing error: " + (data.error.details || data.error);
+        console.error("Indexing error:", data.error);
+        ingestStatus.textContent = getSafeErrorMessage(data.error, "Indexing could not be completed. Check server logs.");
         ingestStatus.className = "helper-text error";
       } else {
         ingestStatus.textContent = data.message || "Indexing complete.";
@@ -666,7 +698,8 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       checkStatus();
     } catch (err) {
-      ingestStatus.textContent = "Indexing failed: " + err.message;
+      console.error("Indexing request failed:", err);
+      ingestStatus.textContent = "Indexing could not be completed. Please try again.";
       ingestStatus.className = "helper-text error";
     } finally {
       btnIndex.disabled = false;
@@ -767,7 +800,8 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .join("");
     } catch (err) {
-      evalHistoryList.innerHTML = `<p class="empty-state">Error loading evaluation metrics: ${escapeHtml(err.message)}</p>`;
+      console.error("Error loading evaluation metrics:", err);
+      evalHistoryList.innerHTML = `<p class="empty-state">Unable to load evaluation metrics right now.</p>`;
     }
   }
 
@@ -789,7 +823,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       reviewerText.textContent = data.briefing || "No telemetry briefing available.";
     } catch (err) {
-      reviewerText.textContent = "Failed to load reviewer briefing: " + err.message;
+      console.error("Failed to load reviewer briefing:", err);
+      reviewerText.textContent = "Unable to load reviewer briefing right now.";
     }
   }
 
