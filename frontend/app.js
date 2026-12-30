@@ -419,7 +419,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       }
 
-      const latencyHtml = data.latency_ms ? `<span class="msg-latency-tag">${data.latency_ms}ms</span>` : "";
+      const latencyHtml = data.latency_ms !== undefined && data.latency_ms !== null
+        ? `<span class="msg-latency-tag">${(Number(data.latency_ms) / 1000).toFixed(2)}s</span>`
+        : "";
 
       // Provider Badge Pill (NVIDIA NIM vs Groq Failover)
       let providerHtml = "";
