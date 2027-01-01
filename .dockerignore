@@ -7,6 +7,7 @@ __pycache__/
 .git/
 .gitignore
 .env
+admin_credentials.json
 logs/
 *.log
 docs/*.pdf

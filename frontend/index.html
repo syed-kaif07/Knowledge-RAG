@@ -5,236 +5,142 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Knowledge RAG</title>
-  <link rel="stylesheet" href="/static/style.css?v=6.0" />
+  <link rel="stylesheet" href="/static/style.css?v=7.2" />
 </head>
 
 <body>
   <div class="app-layout">
-    <!-- Left Sidebar -->
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" />
-            <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" />
-            <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-              stroke-linejoin="round" />
-          </svg>
-        </div>
-        <div>
-          <div class="brand-title">Knowledge RAG</div>
-          <div class="brand-tag">Research Paper Assistant</div>
-        </div>
-      </div>
-
-      <!-- System Status Indicator -->
-      <div id="system-status-box" class="status-box">
-        <div class="status-indicator"></div>
-        <span id="system-status-text">Checking system status...</span>
-      </div>
-
-      <!-- Collection Mode -->
-      <div class="sidebar-section">
-        <div class="section-label">Knowledge Base Settings</div>
-        <div class="radio-group">
-          <label class="radio-label selected">
-            <input type="radio" name="index_mode" value="llamaparse" checked />
-            <span class="radio-custom"></span>
-            <span class="radio-text">LlamaParse (Markdown Docs)</span>
-          </label>
-          <label class="radio-label">
-            <input type="radio" name="index_mode" value="pypdf" />
-            <span class="radio-custom"></span>
-            <span class="radio-text">PyPDF (Standard Docs)</span>
-          </label>
+    <!-- Left Sidebar (ChatGPT-Style User Navigation) -->
+    <aside class="sidebar user-sidebar" id="sidebar">
+      <div class="sidebar-top-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                stroke-linejoin="round" />
+              <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                stroke-linejoin="round" />
+              <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">Knowledge RAG</div>
+            <div class="brand-tag">Research Assistant</div>
+          </div>
         </div>
       </div>
 
-      <!-- Ingestion & Upload -->
-      <div class="sidebar-section">
-        <div class="section-label">Upload &amp; Ingestion</div>
-        <div class="upload-area">
-          <input type="file" id="pdf-upload" accept=".pdf" multiple />
-          <button type="button" id="btn-upload" class="btn-ghost btn-block">Upload PDFs</button>
+      <button type="button" id="btn-new-chat" class="btn-new-chat">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span>New chat</span>
+      </button>
+
+      <!-- Chats (Up to 10 Messages per Chat Session) -->
+      <div class="sidebar-section sidebar-history-section">
+        <div class="section-label-row">
+          <span class="section-label">Chats</span>
+          <span id="chat-history-status" class="chat-history-mini">0/10</span>
         </div>
-        <button type="button" id="btn-index" class="btn-primary btn-block">Index Documents</button>
-        <div id="ingest-status" class="helper-text"></div>
+        <div id="sidebar-history-list" class="sidebar-history-list">
+          <div class="sidebar-empty-hint">No chats yet.</div>
+        </div>
       </div>
 
-      <!-- Preferences -->
-      <div class="sidebar-section">
-        <div class="section-label">Preferences</div>
-        <div class="toggle-group">
-          <label class="toggle-label">
-            <span class="toggle-switch">
-              <input type="checkbox" id="toggle-sources" checked />
-              <span class="toggle-slider"></span>
-            </span>
-            <span class="toggle-text">Show source chunks</span>
-          </label>
-          <label class="toggle-label">
-            <span class="toggle-switch">
-              <input type="checkbox" id="toggle-eval" />
-              <span class="toggle-slider"></span>
-            </span>
-            <span class="toggle-text">Run live RAGAS evaluation</span>
-          </label>
+      <!-- User Display Preference -->
+      <div class="sidebar-footer-panel">
+        <label class="toggle-label compact-toggle">
+          <span class="toggle-switch">
+            <input type="checkbox" id="toggle-sources" checked />
+            <span class="toggle-slider"></span>
+          </span>
+          <span class="toggle-text">Show source chunks</span>
+        </label>
+
+        <div class="sidebar-footer-actions">
+          <button type="button" id="btn-clear-chat" class="sidebar-action-link danger"
+            title="Clear saved chat history">Clear history</button>
+          <a href="/admin" class="sidebar-action-link">Admin console</a>
         </div>
       </div>
     </aside>
 
-    <!-- Main Content Area -->
-    <main class="main-content">
-      <header class="topbar">
-        <div>
-          <h1 id="greeting">Good evening.</h1>
-          <p class="subtitle">Your AI &amp; ML research paper knowledge base.</p>
+    <!-- Main ChatGPT-Style User Workspace -->
+    <main class="main-content user-main">
+      <header class="user-topbar">
+        <div class="model-pill" id="user-corpus-pill">
+          <span class="status-dot" id="health-dot"></span>
+          <span id="health-label">Knowledge RAG</span>
         </div>
-        <!-- Tab Navigation -->
-        <nav class="tab-navigation">
-          <button class="nav-tab active" data-tab="chat">Chat</button>
-          <button class="nav-tab" data-tab="eval">RAGAS Evaluation</button>
-          <button class="nav-tab" data-tab="reviewer">Reviewer Briefing</button>
-        </nav>
+        <a href="/admin" class="topbar-admin-btn">Admin</a>
       </header>
 
-      <!-- View 1: Chat -->
-      <section id="tab-chat" class="tab-pane active">
-        <div class="chat-header-bar">
-          <div class="chat-header-left">
-            <span class="chat-session-badge">Chat History</span>
-            <span id="chat-history-status" class="chat-history-status">0/10 past queries stored</span>
-          </div>
-          <button type="button" id="btn-clear-chat" class="btn-clear-chat" title="Clear saved chat history">Clear
-            History</button>
-        </div>
+      <section id="chat-stage" class="chat-stage is-empty">
+        <div id="chat-messages" class="chat-container"></div>
 
-        <div id="chat-messages" class="chat-container">
-          <div class="message-row assistant-row" id="welcome-message">
-            <div class="message-body assistant-body">
-              <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research
-                papers.</p>
-            </div>
-          </div>
-        </div>
+        <div class="chat-composer-zone">
+          <h1 id="hero-heading" class="chat-hero-title">Where should we begin?</h1>
 
-        <div class="chat-input-wrapper">
-          <form id="chat-form" class="chat-form">
-            <div class="chat-input-stage">
-              <input type="text" id="user-input" placeholder="" autocomplete="off" required aria-label="Ask Knowledge RAG" />
-              <span id="input-suggestion-overlay" class="input-suggestion-overlay" aria-hidden="true"></span>
-            </div>
-            <button type="submit" id="btn-send" class="btn-send-pill">Ask</button>
-          </form>
-        </div>
-      </section>
+          <div id="chat-limit-alert" class="chat-limit-alert" hidden role="alert">
+            <span>This chat has reached the 10-message limit. Please start a new chat to continue.</span>
+            <button type="button" id="btn-limit-new-chat" class="btn-limit-new-chat">New chat</button>
+          </div>
 
-      <!-- View 2: RAGAS Evaluation Dashboard -->
-      <section id="tab-eval" class="tab-pane">
-        <div class="section-head">
-          <div>
-            <h2>RAGAS 0.4.3 Evaluation Dashboard</h2>
-            <p class="section-desc">Automated evaluation of answer faithfulness, query relevancy, and context
-              utilization.</p>
-          </div>
-        </div>
-
-        <div class="metrics-grid metrics-grid-5">
-          <div class="metric-card">
-            <span class="metric-label">Avg Faithfulness</span>
-            <span id="metric-avg-faith" class="metric-value">--%</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Avg Answer Relevancy</span>
-            <span id="metric-avg-rel" class="metric-value">--%</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Avg Context Utilization</span>
-            <span id="metric-avg-util" class="metric-value">--%</span>
-          </div>
-          <div class="metric-card" title="Calculated once more than 3 queries are evaluated">
-            <span class="metric-label">Avg Latency</span>
-            <span id="metric-avg-latency" class="metric-value">--s</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Total Evaluated</span>
-            <span id="metric-total-eval" class="metric-value">0</span>
-          </div>
-        </div>
-
-        <div class="card-section chunk-counts-box">
-          <div class="chunk-counts-header">
-            <h3>Indexed Vector Store Chunks</h3>
-            <span class="chunk-counts-note">Available across dual pipelines</span>
-          </div>
-          <div class="chunk-counts-grid">
-            <div class="chunk-count-item">
-              <div class="chunk-count-top">
-                <span class="metric-label">LlamaParse Chunks</span>
-                <span class="chunk-mode-tag llamaparse">Markdown Docs</span>
+          <div class="chat-input-wrapper">
+            <form id="chat-form" class="chat-form">
+              <div class="chat-input-stage">
+                <input type="text" id="user-input" placeholder="" autocomplete="off" required
+                  aria-label="Ask Knowledge RAG" />
+                <span id="input-suggestion-overlay" class="input-suggestion-overlay" aria-hidden="true"></span>
               </div>
-              <span id="eval-chunks-llamaparse" class="chunk-count-value">--</span>
-            </div>
-            <div class="chunk-count-item">
-              <div class="chunk-count-top">
-                <span class="metric-label">PyPDF Chunks</span>
-                <span class="chunk-mode-tag pypdf">Standard PDFs</span>
-              </div>
-              <span id="eval-chunks-pypdf" class="chunk-count-value">--</span>
-            </div>
+              <button type="submit" id="btn-send" class="btn-send-pill">Ask</button>
+            </form>
           </div>
-        </div>
 
-        <div class="card-section">
-          <h3>Evaluated Queries Log</h3>
-          <div id="eval-history-list" class="eval-list">
-            <p class="empty-state">No queries evaluated in this session yet. Enable 'Run live RAGAS evaluation' in the
-              sidebar to score responses in real time.</p>
+          <div id="starter-prompts" class="starter-list">
+            <button type="button" class="starter-item"
+              data-query="What is Retrieval-Augmented Generation (RAG), and how does it work?">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" stroke="currentColor"
+                  stroke-width="1.8" />
+              </svg>
+              <span>Explain Retrieval-Augmented Generation (RAG)</span>
+            </button>
+            <button type="button" class="starter-item"
+              data-query="How do ReAct and Reflexion differ in agent reasoning and feedback?">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"
+                  stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span>Compare ReAct and Reflexion agent loops</span>
+            </button>
+            <button type="button" class="starter-item"
+              data-query="Can you explain Attention Is All You Need simply—what is the Transformer and why did it replace older RNNs?">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8" />
+                <path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span>Summarize Attention Is All You Need</span>
+            </button>
+            <button type="button" class="starter-item"
+              data-query="What is Self-RAG, and how does it decide when retrieval is necessary?">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" stroke="currentColor" stroke-width="1.8"
+                  stroke-linejoin="round" />
+              </svg>
+              <span>How Self-RAG verifies retrieved context</span>
+            </button>
           </div>
-        </div>
-      </section>
-
-      <!-- View 3: Reviewer Briefing -->
-      <section id="tab-reviewer" class="tab-pane">
-        <div class="section-head">
-          <div>
-            <h2>Daily Reviewer Agent</h2>
-            <p class="section-desc">Automated system health briefing analyzing telemetry logs, corpus health, and
-              technical debt.</p>
-          </div>
-          <button type="button" id="btn-refresh-reviewer" class="btn-ghost">Refresh Briefing</button>
-        </div>
-
-        <div class="metrics-grid">
-          <div class="metric-card">
-            <span class="metric-label">503 Overloads</span>
-            <span id="rev-503" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Request Timeouts</span>
-            <span id="rev-timeouts" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Groq Failovers</span>
-            <span id="rev-groq" class="metric-value">0</span>
-          </div>
-          <div class="metric-card">
-            <span class="metric-label">Pending Unindexed</span>
-            <span id="rev-unindexed" class="metric-value">0</span>
-          </div>
-        </div>
-
-        <div class="card-section">
-          <h3>System Briefing</h3>
-          <pre id="reviewer-briefing-text" class="briefing-box">Loading daily system briefing...</pre>
         </div>
       </section>
     </main>
   </div>
 
-  <script src="/static/app.js?v=6.0"></script>
+  <script src="/static/app.js?v=7.2"></script>
 </body>
 
 </html>

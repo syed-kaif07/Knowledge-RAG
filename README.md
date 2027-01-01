@@ -113,7 +113,13 @@ LLAMA_CLOUD_API_KEY=your_llama_cloud_api_key
 MONGO_URI=your_mongodb_atlas_uri
 ```
 
-### 3. Research Papers Corpus (PDFs)
+### 3. Configure Local Admin Credentials (`/admin`)
+Create your gitignored local `admin_credentials.json` (stored with PBKDF2-SHA256 hashing, outside `.env`):
+```bash
+python -m src.auth
+```
+
+### 4. Research Papers Corpus (PDFs)
 Pre-converted Markdown files are already included in `parsed_docs/llamaparse/` for immediate indexing. If you want the original source PDFs (for PyPDF mode or re-parsing), download them from the [Google Drive Corpus Folder](https://drive.google.com/drive/folders/14k1n5vceTKY6ElrqGzmIa9_v8s1jGcFc?usp=drive_link) into `docs/`.
 
 ---
@@ -127,7 +133,7 @@ Pre-converted Markdown files are already included in `parsed_docs/llamaparse/` f
   python index_llamaparse.py     # Index markdown chunks into chroma_db_llamaparse
   ```
 - **PyPDF Standard Mode:**
-  - Upload PDFs in the web interface and click **Index Documents**.
+  - Upload PDFs in the `/admin` console and click **Index Documents**.
 
 ### 2. Run Web Application
 ```bash

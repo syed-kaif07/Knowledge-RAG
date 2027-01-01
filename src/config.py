@@ -11,6 +11,13 @@ GROQ_API_KEY       = os.getenv("GROQ_API_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 MONGO_URI          = os.getenv("MONGO_URI")
 
+# Admin Authentication (stored locally in admin_credentials.json; optional env fallback)
+ADMIN_CREDENTIALS_FILE = os.getenv("ADMIN_CREDENTIALS_FILE", "admin_credentials.json")
+ADMIN_USERNAME         = (os.getenv("ADMIN_USERNAME") or "").strip()
+ADMIN_PASSWORD         = os.getenv("ADMIN_PASSWORD") or ""
+ADMIN_PASSWORD_HASH    = (os.getenv("ADMIN_PASSWORD_HASH") or "").strip()
+ADMIN_SECRET           = (os.getenv("ADMIN_SECRET") or "").strip()
+
 # MongoDB Atlas Configuration
 MONGO_DB_NAME                 = "knowledge_rag"
 MONGO_COLLECTION_PYPDF        = "rag_papers_pypdf"

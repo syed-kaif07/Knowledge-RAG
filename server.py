@@ -4,9 +4,9 @@
 import os
 import time
 import chromadb
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
 from pydantic import BaseModel
 from typing import Optional, List
 
@@ -33,6 +33,18 @@ from src.guardrails import (
 from src.eval_ragas import evaluate_query_ragas
 from src.error_handler import setup_logging, log_api_error
 from src.reviewer import scan_telemetry, scan_corpus_health, generate_daily_briefing
+from src.auth import (
+    is_admin_configured,
+    verify_admin_credentials,
+    check_login_rate_limit,
+    record_failed_login,
+    clear_failed_logins,
+    create_session_token,
+    is_admin_authenticated,
+    require_admin_api,
+    set_session_cookie,
+    clear_session_cookie,
+)
 
 logger = setup_logging()
 
@@ -94,8 +106,18 @@ class QueryRequest(BaseModel):
     enable_eval: Optional[bool] = False
 
 
+class AdminLoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+def _finalize_chat_response(query_text: str, res: dict):
+    _record_chat_history(query_text, res)
+    return res
+
+
 @app.post("/api/chat")
-def chat_endpoint(req: QueryRequest):
+def chat_endpoint(req: QueryRequest, request: Request):
     raw_question = (req.question or "").strip()
     if not raw_question:
         raise HTTPException(status_code=400, detail="Query cannot be empty.")
@@ -204,9 +226,10 @@ def chat_endpoint(req: QueryRequest):
 
     latency_ms = round((time.time() - start) * 1000)
 
-    # 6. Shielded RAGAS Evaluation: run live evaluation only when status=ok and grounded
+    # 6. Shielded RAGAS Evaluation: allowed only when requested by an authenticated admin
     ragas_scores = None
-    if req.enable_eval and status == "ok" and grounded and docs:
+    is_admin_user = bool(is_admin_authenticated(request))
+    if req.enable_eval and is_admin_user and status == "ok" and grounded and docs:
         try:
             context_texts = [d.page_content for d in docs]
             ragas_scores = evaluate_query_ragas(processed_query, final_answer, context_texts)
@@ -242,15 +265,57 @@ def get_chat_history_endpoint():
 
 @app.delete("/api/chat/history")
 def clear_chat_history_endpoint():
-    global _chat_history, _ragas_session_history, _session_latencies
+    global _chat_history
     _chat_history = []
-    _ragas_session_history = []
-    _session_latencies = []
     return {"status": "cleared"}
 
 
+@app.get("/api/health")
+def health_endpoint(mode: str = "llamaparse"):
+    if mode == "llamaparse":
+        index_ready = os.path.exists(CHROMA_DIR_LLAMAPARSE) and os.path.exists(BM25_PKL_LLAMAPARSE)
+    else:
+        index_ready = os.path.exists(CHROMA_DIR) and os.path.exists(BM25_PKL)
+    return {"status": "ok", "mode": mode, "index_ready": index_ready}
+
+
+@app.post("/api/admin/login")
+def admin_login_endpoint(req: AdminLoginRequest, request: Request):
+    if not is_admin_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Admin credentials are not configured on the server.",
+        )
+
+    check_login_rate_limit(request)
+
+    if not verify_admin_credentials(req.username, req.password):
+        record_failed_login(request)
+        logger.warning("[SECURITY_ALERT] Failed admin login attempt from %s", request.client.host if request.client else "unknown")
+        raise HTTPException(status_code=401, detail="Invalid username or password.")
+
+    clear_failed_logins(request)
+    token = create_session_token(req.username.strip())
+    resp = JSONResponse(content={"authenticated": True, "username": req.username.strip()})
+    set_session_cookie(resp, request, token)
+    return resp
+
+
+@app.post("/api/admin/logout")
+def admin_logout_endpoint():
+    resp = JSONResponse(content={"authenticated": False})
+    clear_session_cookie(resp)
+    return resp
+
+
+@app.get("/api/admin/me")
+def admin_me_endpoint(admin_user: str = Depends(require_admin_api)):
+    return {"authenticated": True, "username": admin_user}
+
+
+@app.get("/api/admin/status")
 @app.get("/api/status")
-def status_endpoint(mode: str = "llamaparse"):
+def status_endpoint(mode: str = "llamaparse", admin_user: str = Depends(require_admin_api)):
     if mode == "llamaparse":
         index_ready = os.path.exists(CHROMA_DIR_LLAMAPARSE) and os.path.exists(BM25_PKL_LLAMAPARSE)
     else:
@@ -267,7 +332,7 @@ def status_endpoint(mode: str = "llamaparse"):
 
 
 @app.post("/api/index")
-def index_endpoint(mode: str = "llamaparse"):
+def index_endpoint(mode: str = "llamaparse", admin_user: str = Depends(require_admin_api)):
     try:
         if mode == "pypdf":
             new_files = get_new_files()
@@ -291,17 +356,18 @@ def index_endpoint(mode: str = "llamaparse"):
 
 
 @app.post("/api/upload")
-async def upload_endpoint(files: List[UploadFile] = File(...)):
+async def upload_endpoint(files: List[UploadFile] = File(...), admin_user: str = Depends(require_admin_api)):
     os.makedirs(DOCS_DIR, exist_ok=True)
     saved = []
     for f in files:
-        if f.filename.endswith(".pdf"):
-            dest = os.path.join(DOCS_DIR, f.filename)
+        safe_name = os.path.basename(f.filename or "")
+        if safe_name.endswith(".pdf"):
+            dest = os.path.join(DOCS_DIR, safe_name)
             if not os.path.exists(dest):
                 content = await f.read()
                 with open(dest, "wb") as out:
                     out.write(content)
-                saved.append(f.filename)
+                saved.append(safe_name)
     return {"saved": saved, "count": len(saved)}
 
 
@@ -331,7 +397,7 @@ def get_chunk_counts() -> dict:
 
 
 @app.get("/api/evaluation/history")
-def eval_history_endpoint():
+def eval_history_endpoint(admin_user: str = Depends(require_admin_api)):
     return {
         "history": _ragas_session_history,
         "latencies": _session_latencies,
@@ -339,8 +405,16 @@ def eval_history_endpoint():
     }
 
 
+@app.delete("/api/admin/evaluation/history")
+def clear_eval_history_endpoint(admin_user: str = Depends(require_admin_api)):
+    global _ragas_session_history, _session_latencies
+    _ragas_session_history = []
+    _session_latencies = []
+    return {"status": "cleared"}
+
+
 @app.get("/api/reviewer/briefing")
-def reviewer_briefing_endpoint():
+def reviewer_briefing_endpoint(admin_user: str = Depends(require_admin_api)):
     return {
         "briefing": generate_daily_briefing(_ragas_session_history),
         "telemetry": scan_telemetry(),
@@ -356,3 +430,21 @@ app.mount("/static", StaticFiles(directory="frontend"), name="static")
 @app.get("/")
 def serve_index():
     return FileResponse("frontend/index.html")
+
+
+@app.get("/admin/login")
+def serve_admin_login(request: Request):
+    if is_admin_authenticated(request):
+        return RedirectResponse(url="/admin", status_code=302)
+    if os.path.exists("frontend/admin_login.html"):
+        return FileResponse("frontend/admin_login.html")
+    return HTMLResponse("<html><body><h1>Admin Login</h1><p>Admin UI pending Phase 3.</p></body></html>")
+
+
+@app.get("/admin")
+def serve_admin_dashboard(request: Request):
+    if not is_admin_authenticated(request):
+        return RedirectResponse(url="/admin/login", status_code=302)
+    if os.path.exists("frontend/admin.html"):
+        return FileResponse("frontend/admin.html")
+    return HTMLResponse("<html><body><h1>Admin Dashboard</h1><p>Admin UI pending Phase 3.</p></body></html>")

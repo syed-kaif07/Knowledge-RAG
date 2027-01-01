@@ -1,7 +1,8 @@
-# API keys and environment
+# API keys, local credentials, and environment
 .env
 .env.*
 *.env
+admin_credentials.json
 
 # Virtual environment
 venv/

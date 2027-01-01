@@ -1,88 +1,37 @@
 // frontend/app.js
-// Client Application for Knowledge RAG with Pitch-Black / Charcoal LinkHub Theme
+// Public ChatGPT-Style User Client for Knowledge RAG (Max 10 messages per chat session)
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Elements
-  const greetingEl = document.getElementById("greeting");
-  const tabButtons = document.querySelectorAll(".nav-tab");
-  const tabPanes = document.querySelectorAll(".tab-pane");
-
-  // Chat Elements
+  // Layout & Navigation Elements
+  const chatStage = document.getElementById("chat-stage");
+  const chatMessages = document.getElementById("chat-messages");
   const chatForm = document.getElementById("chat-form");
   const userInput = document.getElementById("user-input");
   const inputSuggestionOverlay = document.getElementById("input-suggestion-overlay");
-  const chatMessages = document.getElementById("chat-messages");
   const btnSend = document.getElementById("btn-send");
+
+  // Limit Alert & Sidebar Elements
+  const chatLimitAlert = document.getElementById("chat-limit-alert");
+  const btnLimitNewChat = document.getElementById("btn-limit-new-chat");
+  const btnNewChat = document.getElementById("btn-new-chat");
   const btnClearChat = document.getElementById("btn-clear-chat");
-  const chatHistoryStatus = document.getElementById("chat-history-status");
-
-  // Settings & Ingestion Elements
-  const modeRadios = document.querySelectorAll("input[name='index_mode']");
   const toggleSources = document.getElementById("toggle-sources");
-  const toggleEval = document.getElementById("toggle-eval");
-  const btnUpload = document.getElementById("btn-upload");
-  const pdfUpload = document.getElementById("pdf-upload");
-  const btnIndex = document.getElementById("btn-index");
-  const ingestStatus = document.getElementById("ingest-status");
+  const sidebarHistoryList = document.getElementById("sidebar-history-list");
+  const chatHistoryStatus = document.getElementById("chat-history-status");
+  const starterButtons = document.querySelectorAll(".starter-item");
 
-  // Status Elements
-  const statusBox = document.getElementById("system-status-box");
-  const statusText = document.getElementById("system-status-text");
+  // Minimal Public Health Indicator
+  const healthDot = document.getElementById("health-dot");
+  const healthLabel = document.getElementById("health-label");
 
-  // Reviewer Elements
-  const btnRefreshReviewer = document.getElementById("btn-refresh-reviewer");
-  const reviewerText = document.getElementById("reviewer-briefing-text");
-  const rev503 = document.getElementById("rev-503");
-  const revTimeouts = document.getElementById("rev-timeouts");
-  const revGroq = document.getElementById("rev-groq");
-  const revUnindexed = document.getElementById("rev-unindexed");
+  const LEGACY_STORAGE_KEY = "knowledge_rag_chat_history_v1";
+  const CHATS_STORAGE_KEY = "knowledge_rag_chats_v2";
+  const ACTIVE_CHAT_KEY = "knowledge_rag_active_chat_v2";
+  const MAX_MESSAGES_PER_CHAT = 10;
+  const MAX_SAVED_SESSIONS = 15;
 
-  // Evaluation Elements
-  const metricAvgFaith = document.getElementById("metric-avg-faith");
-  const metricAvgRel = document.getElementById("metric-avg-rel");
-  const metricAvgUtil = document.getElementById("metric-avg-util");
-  const metricAvgLatency = document.getElementById("metric-avg-latency");
-  const metricTotalEval = document.getElementById("metric-total-eval");
-  const evalChunksLlama = document.getElementById("eval-chunks-llamaparse");
-  const evalChunksPypdf = document.getElementById("eval-chunks-pypdf");
-  const evalHistoryList = document.getElementById("eval-history-list");
-
-  // State
-  let evalHistory = [];
-
-  // Greeting
-  function updateGreeting() {
-    const hour = new Date().getHours();
-    if (hour < 12) greetingEl.textContent = "Good morning.";
-    else if (hour < 17) greetingEl.textContent = "Good afternoon.";
-    else greetingEl.textContent = "Good evening.";
-  }
-  updateGreeting();
-
-  // Tab Navigation
-  tabButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      tabButtons.forEach((b) => b.classList.remove("active"));
-      tabPanes.forEach((p) => p.classList.remove("active"));
-
-      btn.classList.add("active");
-      const targetPane = document.getElementById(`tab-${btn.dataset.tab}`);
-      if (targetPane) {
-        targetPane.classList.add("active");
-      }
-
-      if (btn.dataset.tab === "eval") {
-        loadEvaluationHistory();
-      } else if (btn.dataset.tab === "reviewer") {
-        loadReviewerBriefing();
-      }
-    });
-  });
-
-  function getActiveMode() {
-    const checked = document.querySelector("input[name='index_mode']:checked");
-    return checked ? checked.value : "llamaparse";
-  }
+  let chats = [];
+  let activeChatId = null;
 
   function escapeHtml(value) {
     return String(value)
@@ -92,48 +41,40 @@ document.addEventListener("DOMContentLoaded", () => {
       .replaceAll('"', "&quot;");
   }
 
-  // System Status Check
-  async function checkStatus() {
-    try {
-      const mode = getActiveMode();
-      const res = await fetch(`/api/status?mode=${mode}`);
-      const data = await res.json();
+  function getSafeErrorMessage(errorObj, fallbackMessage) {
+    const fallback = fallbackMessage || "Something went wrong while processing your request. Please try again.";
+    if (!errorObj) return fallback;
+    if (errorObj.is_timeout) return "The request timed out while waiting for a response. Please try again.";
+    if (errorObj.is_overloaded) return "The AI service is temporarily busy. Please try again shortly.";
 
-      if (!data.index_ready) {
-        statusBox.className = "status-box alert";
-        statusText.textContent = `No index for ${mode}. Indexing required.`;
-      } else if (data.unindexed_pdfs > 0 || data.unindexed_mds > 0) {
-        statusBox.className = "status-box alert";
-        statusText.textContent = `Alert: ${data.unindexed_pdfs + data.unindexed_mds} unindexed document(s).`;
+    const raw = typeof errorObj === "string"
+      ? errorObj
+      : (errorObj.user_message || errorObj.details || "");
+    if (!raw) return fallback;
+
+    const isSystemError = /\b(?:RuntimeError|ValueError|TypeError|KeyError|AttributeError|IndexError|OSError|ConnectionError|TimeoutError|ReadTimeout|HTTPError|Exception|Traceback)\b|0x[0-9a-f]+|https?:\/\/|C:\\|\/src\//i.test(raw);
+    return isSystemError ? fallback : raw;
+  }
+
+  async function checkHealth() {
+    try {
+      const res = await fetch("/api/health?mode=llamaparse");
+      const data = await res.json();
+      if (data && data.index_ready) {
+        healthDot.classList.remove("offline");
+        healthLabel.textContent = "Knowledge RAG";
       } else {
-        statusBox.className = "status-box";
-        statusText.textContent = "System Status: Online & Ready";
+        healthDot.classList.add("offline");
+        healthLabel.textContent = "Knowledge RAG (Index Pending)";
       }
     } catch {
-      statusBox.className = "status-box alert";
-      statusText.textContent = "Status: Connection offline";
+      healthDot.classList.add("offline");
+      healthLabel.textContent = "Knowledge RAG (Offline)";
     }
   }
+  checkHealth();
 
-  function updateRadioSelection() {
-    modeRadios.forEach((r) => {
-      const label = r.closest(".radio-label");
-      if (label) {
-        label.classList.toggle("selected", r.checked);
-      }
-    });
-  }
-
-  modeRadios.forEach((r) => {
-    r.addEventListener("change", () => {
-      updateRadioSelection();
-      checkStatus();
-    });
-  });
-  updateRadioSelection();
-  checkStatus();
-
-  // Markdown & Structured Response Renderer (ChatGPT Style)
+  // Markdown & Structured Response Renderer
   function renderChatGPTMarkdown(text) {
     if (!text) return "";
 
@@ -162,7 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
     raw = raw.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     raw = raw.replace(/\*([^*]+)\*/g, "<em>$1</em>");
 
-    // 6. Structured Steps & Lifecycles (matching ChatGPT screenshot)
+    // 6. Structured Steps & Quick Point Callouts
     const lines = raw.split("\n");
     const processed = [];
     let currentCardItems = [];
@@ -174,7 +115,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (stepMatch && !line.startsWith("<h") && stepMatch[2].length > 1 && !line.includes("<div class=\"code-block")) {
         const num = stepMatch[1];
-        let title = stepMatch[2];
+        const title = stepMatch[2];
         let desc = stepMatch[3] || "";
 
         if (!desc && i + 1 < lines.length && lines[i + 1].trim() && !lines[i + 1].trim().match(/^\d+[\.\s]+/)) {
@@ -188,7 +129,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (inStepCard && currentCardItems.length >= 2) {
           const cardHtml = `
             <div class="structured-card">
-              <div class="structured-card-header">Agentic Architecture Steps</div>
+              <div class="structured-card-header">Steps</div>
               ${currentCardItems.map(item => `
                 <div class="step-item">
                   <span class="step-num">${item.num}</span>
@@ -231,7 +172,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (inStepCard && currentCardItems.length >= 2) {
       const cardHtml = `
         <div class="structured-card">
-          <div class="structured-card-header">Agentic Architecture Steps</div>
+          <div class="structured-card-header">Steps</div>
           ${currentCardItems.map(item => `
             <div class="step-item">
               <span class="step-num">${item.num}</span>
@@ -253,7 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return processed.join("");
   }
 
-  // Copy helper
+  // Copy helpers
   chatMessages.addEventListener("click", (e) => {
     const copyBtn = e.target.closest(".btn-copy");
     if (copyBtn) {
@@ -283,73 +224,133 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Persistent Chat History Configuration (Keeps last 10 queries across reloads)
-  const CHAT_STORAGE_KEY = "knowledge_rag_chat_history_v1";
-  const MAX_SAVED_CHATS = 10;
-
-  function removeWelcomeMessage() {
-    const welcome = document.getElementById("welcome-message");
-    if (welcome) welcome.remove();
-  }
-
-  function updateChatHistoryCounter(count) {
-    if (!chatHistoryStatus) return;
-    if (count === 0) {
-      chatHistoryStatus.textContent = "0/10 past queries stored";
-    } else {
-      chatHistoryStatus.textContent = `${count}/${MAX_SAVED_CHATS} past queries preserved`;
+  // Chat Session Persistence (Multiple Chats, Max 10 Messages Inside Each)
+  function persistChats() {
+    try {
+      const trimmedChats = chats.slice(-MAX_SAVED_SESSIONS);
+      localStorage.setItem(CHATS_STORAGE_KEY, JSON.stringify(trimmedChats));
+      if (activeChatId) {
+        localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+      } else {
+        localStorage.removeItem(ACTIVE_CHAT_KEY);
+      }
+    } catch {
+      // Ignore storage write errors
     }
   }
 
-  function getSavedHistory() {
+  function loadStoredChats() {
     try {
-      const raw = localStorage.getItem(CHAT_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      console.warn("Failed to parse local chat history:", e);
-      return [];
+      const rawV2 = localStorage.getItem(CHATS_STORAGE_KEY);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (Array.isArray(parsed)) {
+          chats = parsed.map((c) => ({
+            ...c,
+            turns: Array.isArray(c.turns)
+              ? c.turns.filter((t) => t && t.response && !t.response.error).slice(0, MAX_MESSAGES_PER_CHAT)
+              : [],
+          })).filter((c) => c.turns.length > 0);
+        }
+      } else {
+        // Migrate legacy flat turns into a single grouped chat
+        const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (rawV1) {
+          const oldTurns = JSON.parse(rawV1);
+          if (Array.isArray(oldTurns)) {
+            const cleanTurns = oldTurns
+              .filter((t) => t && t.query && t.response && !t.response.error)
+              .slice(-MAX_MESSAGES_PER_CHAT);
+            if (cleanTurns.length > 0) {
+              const firstChatId = "chat-" + Date.now();
+              chats = [{
+                id: firstChatId,
+                title: cleanTurns[0].query,
+                turns: cleanTurns,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+              }];
+              activeChatId = firstChatId;
+            }
+          }
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+          persistChats();
+        }
+      }
+
+      const savedActive = localStorage.getItem(ACTIVE_CHAT_KEY);
+      if (savedActive && chats.some((c) => c.id === savedActive)) {
+        activeChatId = savedActive;
+      } else if (!activeChatId && chats.length > 0) {
+        activeChatId = chats[chats.length - 1].id;
+      }
+    } catch {
+      chats = [];
+      activeChatId = null;
     }
   }
 
-  function getSafeErrorMessage(errorObj, fallbackMessage) {
-    const fallback = fallbackMessage || "Something went wrong while processing your request. Please try again.";
-    if (!errorObj) return fallback;
-    if (errorObj.is_timeout) return "The request timed out while waiting for a response. Please try again.";
-    if (errorObj.is_overloaded) return "The AI service is temporarily busy. Please try again shortly.";
-
-    const raw = typeof errorObj === "string"
-      ? errorObj
-      : (errorObj.user_message || errorObj.details || "");
-    if (!raw) return fallback;
-
-    // Never expose Python exceptions, stack traces, memory addresses, or internal URLs in the UI
-    const isSystemError = /\b(?:RuntimeError|ValueError|TypeError|KeyError|AttributeError|IndexError|OSError|ConnectionError|TimeoutError|ReadTimeout|HTTPError|Exception|Traceback)\b|0x[0-9a-f]+|https?:\/\/|C:\\|\/src\//i.test(raw);
-    return isSystemError ? fallback : raw;
+  function getActiveChat() {
+    return chats.find((c) => c.id === activeChatId) || null;
   }
 
-  function saveChatTurn(query, responseData) {
-    if (!responseData || responseData.error) return;
-    try {
-      const history = getSavedHistory();
-      history.push({
-        id: "turn-" + Date.now(),
-        query: query,
-        response: responseData,
-        timestamp: Date.now()
-      });
-      // Maintain at most the 10 most recent queries
-      const trimmed = history.slice(-MAX_SAVED_CHATS);
-      localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(trimmed));
-      updateChatHistoryCounter(trimmed.length);
-    } catch (e) {
-      console.warn("Failed to save chat turn to localStorage:", e);
+  function updateChatLimitUI(activeChat) {
+    const count = activeChat ? activeChat.turns.length : 0;
+    const isFull = count >= MAX_MESSAGES_PER_CHAT;
+
+    if (chatHistoryStatus) {
+      chatHistoryStatus.textContent = `${count}/${MAX_MESSAGES_PER_CHAT}`;
+    }
+    if (chatLimitAlert) {
+      chatLimitAlert.hidden = !isFull;
+    }
+    if (chatForm) {
+      chatForm.classList.toggle("is-locked", isFull);
+    }
+    if (userInput) {
+      userInput.disabled = isFull;
+    }
+    if (btnSend) {
+      btnSend.disabled = isFull;
+    }
+    if (inputSuggestionOverlay) {
+      inputSuggestionOverlay.classList.toggle("is-typed", isFull || userInput.value.length > 0);
+    }
+  }
+
+  function renderSidebarChats() {
+    if (!sidebarHistoryList) return;
+
+    if (!chats.length) {
+      sidebarHistoryList.innerHTML = `<div class="sidebar-empty-hint">No chats yet.</div>`;
+      return;
+    }
+
+    sidebarHistoryList.innerHTML = chats
+      .slice()
+      .reverse()
+      .map((chat) => {
+        const isActive = chat.id === activeChatId;
+        const count = chat.turns.length;
+        const fullClass = count >= MAX_MESSAGES_PER_CHAT ? " full" : "";
+        return `
+          <button type="button" class="sidebar-history-item${isActive ? " active" : ""}" data-chat-id="${escapeHtml(chat.id)}" title="${escapeHtml(chat.title || "Chat")}">
+            <span class="sidebar-chat-title">${escapeHtml(chat.title || "New chat")}</span>
+            <span class="sidebar-chat-count${fullClass}">${count}/${MAX_MESSAGES_PER_CHAT}</span>
+          </button>
+        `;
+      })
+      .join("");
+  }
+
+  function setStageEmpty(isEmpty) {
+    if (chatStage) {
+      chatStage.classList.toggle("is-empty", isEmpty);
     }
   }
 
   function renderUserRow(query) {
-    removeWelcomeMessage();
+    setStageEmpty(false);
     const userRow = document.createElement("div");
     userRow.className = "message-row user-row";
     userRow.innerHTML = `<div class="user-bubble">${escapeHtml(query)}</div>`;
@@ -357,7 +358,8 @@ document.addEventListener("DOMContentLoaded", () => {
     return userRow;
   }
 
-  function renderAssistantRow(data, isRestoring = false, originalQuery = "") {
+  function renderAssistantRow(data) {
+    setStageEmpty(false);
     const assistantRow = document.createElement("div");
     assistantRow.className = "message-row assistant-row";
 
@@ -371,9 +373,9 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       const formattedAnswer = renderChatGPTMarkdown(data.answer || "");
 
-      // Grounded Sources Accordion
       let sourcesHtml = "";
-      const canShowSources = data.grounded && data.status === "ok" && data.sources && data.sources.length > 0;
+      const showSources = toggleSources ? toggleSources.checked : true;
+      const canShowSources = showSources && data.grounded && data.status === "ok" && data.sources && data.sources.length > 0;
       if (canShowSources) {
         const sourceItems = data.sources
           .map((s, idx) => `
@@ -394,36 +396,10 @@ document.addEventListener("DOMContentLoaded", () => {
         `;
       }
 
-      // Live RAGAS Evaluation Badge
-      let evalHtml = "";
-      if (data.evaluation) {
-        const f = data.evaluation.faithfulness !== undefined ? `${Math.round(data.evaluation.faithfulness * 100)}%` : "--";
-        const r = data.evaluation.answer_relevancy !== undefined ? `${Math.round(data.evaluation.answer_relevancy * 100)}%` : "--";
-        const u = data.evaluation.context_utilization !== undefined ? `${Math.round(data.evaluation.context_utilization * 100)}%` : "--";
-
-        evalHtml = `
-          <div class="bubble-eval">
-            <span class="eval-pill">Faithfulness: ${f}</span>
-            <span class="eval-pill">Relevancy: ${r}</span>
-            <span class="eval-pill">Context Utilization: ${u}</span>
-          </div>
-        `;
-
-        const evalQuery = originalQuery || data.query || "";
-        if (evalQuery && !evalHistory.some(h => h.query === evalQuery && h.latency_ms === data.latency_ms)) {
-          evalHistory.push({
-            query: evalQuery,
-            ...data.evaluation,
-            latency_ms: data.latency_ms,
-          });
-        }
-      }
-
       const latencyHtml = data.latency_ms !== undefined && data.latency_ms !== null
         ? `<span class="msg-latency-tag">${(Number(data.latency_ms) / 1000).toFixed(2)}s</span>`
         : "";
 
-      // Provider Badge Pill (NVIDIA NIM vs Groq Failover)
       let providerHtml = "";
       if (data.provider === "groq") {
         providerHtml = `<span class="provider-pill groq">Groq Failover</span>`;
@@ -440,7 +416,6 @@ document.addEventListener("DOMContentLoaded", () => {
           ${providerHtml}
           ${latencyHtml}
           ${sourcesHtml}
-          ${evalHtml}
         </div>
       `;
     }
@@ -449,83 +424,81 @@ document.addEventListener("DOMContentLoaded", () => {
     return assistantRow;
   }
 
-  async function loadChatHistory() {
-    let history = getSavedHistory();
-
-    // Hydrate from server if local storage is unpopulated
-    if (!history || history.length === 0) {
-      try {
-        const res = await fetch("/api/chat/history");
-        if (res.ok) {
-          const srvData = await res.json();
-          if (srvData && Array.isArray(srvData.history) && srvData.history.length > 0) {
-            history = srvData.history.slice(-MAX_SAVED_CHATS);
-            localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(history));
-          }
-        }
-      } catch (e) {
-        // Fallback silently if offline
-      }
-    }
-
-    // Filter out any previously cached error turns so old system errors do not reappear
-    const cleanHistory = (history || []).filter((turn) => turn && turn.response && !turn.response.error);
-    if (cleanHistory.length !== (history || []).length) {
-      try {
-        localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(cleanHistory));
-      } catch (e) {
-        // Ignore storage write errors
-      }
-      history = cleanHistory;
-    }
-
-    if (!history || history.length === 0) {
-      updateChatHistoryCounter(0);
-      return;
-    }
-
-    removeWelcomeMessage();
+  function renderActiveChat() {
+    const activeChat = getActiveChat();
     chatMessages.innerHTML = "";
 
-    history.forEach((turn) => {
-      if (turn.query) {
-        renderUserRow(turn.query);
-      }
-      if (turn.response) {
-        renderAssistantRow(turn.response, true, turn.query);
-      }
-    });
+    if (!activeChat || activeChat.turns.length === 0) {
+      setStageEmpty(true);
+    } else {
+      setStageEmpty(false);
+      activeChat.turns.forEach((turn) => {
+        if (turn.query) renderUserRow(turn.query);
+        if (turn.response) renderAssistantRow(turn.response);
+      });
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
 
-    updateChatHistoryCounter(history.length);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    renderSidebarChats();
+    updateChatLimitUI(activeChat);
   }
 
-  async function clearChatHistory() {
-    localStorage.removeItem(CHAT_STORAGE_KEY);
-    evalHistory = [];
-    chatMessages.innerHTML = `
-      <div class="message-row assistant-row" id="welcome-message">
-        <div class="message-body assistant-body">
-          <p>Welcome to Knowledge RAG. Ask any question about your indexed machine learning and agent research papers.</p>
-        </div>
-      </div>
-    `;
-    updateChatHistoryCounter(0);
-    try {
-      await fetch("/api/chat/history", { method: "DELETE" });
-    } catch (e) {
-      // Ignore background clear failure
-    }
+  function startNewChat() {
+    activeChatId = null;
+    persistChats();
+    renderActiveChat();
+    userInput.value = "";
+    userInput.dispatchEvent(new Event("input"));
+    userInput.focus();
+  }
+
+  if (sidebarHistoryList) {
+    sidebarHistoryList.addEventListener("click", (e) => {
+      const btn = e.target.closest(".sidebar-history-item");
+      if (!btn) return;
+      const targetId = btn.dataset.chatId;
+      if (targetId && chats.some((c) => c.id === targetId)) {
+        activeChatId = targetId;
+        persistChats();
+        renderActiveChat();
+      }
+    });
+  }
+
+  if (toggleSources) {
+    toggleSources.addEventListener("change", () => {
+      if (!chatStage.classList.contains("is-empty")) {
+        renderActiveChat();
+      }
+    });
+  }
+
+  if (btnNewChat) {
+    btnNewChat.addEventListener("click", startNewChat);
+  }
+
+  if (btnLimitNewChat) {
+    btnLimitNewChat.addEventListener("click", startNewChat);
   }
 
   if (btnClearChat) {
-    btnClearChat.addEventListener("click", () => {
-      clearChatHistory();
+    btnClearChat.addEventListener("click", async () => {
+      chats = [];
+      activeChatId = null;
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      localStorage.removeItem(CHATS_STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_CHAT_KEY);
+      renderActiveChat();
+      try {
+        await fetch("/api/chat/history", { method: "DELETE" });
+      } catch {
+        // Ignore background clear errors
+      }
     });
   }
 
-  // Restore chat history on initial page load / refresh
-  loadChatHistory();
+  loadStoredChats();
+  renderActiveChat();
 
   // Top 5 Suggested Questions Input Placeholder Loop (2s display -> disappear -> next)
   const SUGGESTED_QUESTIONS = [
@@ -544,7 +517,8 @@ document.addEventListener("DOMContentLoaded", () => {
     let nextTimer = null;
 
     function syncVisibility() {
-      inputSuggestionOverlay.classList.toggle("is-typed", userInput.value.length > 0);
+      const isLocked = userInput.disabled;
+      inputSuggestionOverlay.classList.toggle("is-typed", isLocked || userInput.value.length > 0);
     }
 
     function showNextSuggestion() {
@@ -555,12 +529,10 @@ document.addEventListener("DOMContentLoaded", () => {
       inputSuggestionOverlay.textContent = SUGGESTED_QUESTIONS[suggestionIdx];
       void inputSuggestionOverlay.offsetWidth;
 
-      // Trigger smooth appear on next animation frame
       requestAnimationFrame(() => {
         inputSuggestionOverlay.classList.add("visible");
       });
 
-      // Keep visible for 2 seconds, then disappear cleanly before advancing
       holdTimer = setTimeout(() => {
         inputSuggestionOverlay.classList.remove("visible");
         inputSuggestionOverlay.classList.add("disappearing");
@@ -579,19 +551,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   startInputSuggestionLoop();
 
-  // Chat Submission
-  chatForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const query = userInput.value.trim();
+  async function submitQuery(queryText) {
+    const query = (queryText || "").trim();
     if (!query) return;
 
-    // Render user query pill
+    let activeChat = getActiveChat();
+    if (activeChat && activeChat.turns.length >= MAX_MESSAGES_PER_CHAT) {
+      updateChatLimitUI(activeChat);
+      return;
+    }
+
     renderUserRow(query);
     userInput.value = "";
     userInput.dispatchEvent(new Event("input"));
     chatMessages.scrollTop = chatMessages.scrollHeight;
 
-    // Append Loading Assistant Message
     const loaderId = "loader-" + Date.now();
     const loaderRow = document.createElement("div");
     loaderRow.id = loaderId;
@@ -603,16 +577,13 @@ document.addEventListener("DOMContentLoaded", () => {
     btnSend.disabled = true;
 
     try {
-      const mode = getActiveMode();
-      const enableEval = toggleEval.checked;
-
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: query,
-          mode: mode,
-          enable_eval: enableEval,
+          mode: "llamaparse",
+          enable_eval: false,
         }),
       });
 
@@ -620,10 +591,30 @@ document.addEventListener("DOMContentLoaded", () => {
       const loader = document.getElementById(loaderId);
       if (loader) loader.remove();
 
-      renderAssistantRow(data, false, query);
+      renderAssistantRow(data);
 
-      // Save to persistent storage (keeps last 10 queries)
-      saveChatTurn(query, data);
+      if (data && !data.error) {
+        if (!activeChat) {
+          const newId = "chat-" + Date.now();
+          activeChat = {
+            id: newId,
+            title: query,
+            turns: [],
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          chats.push(activeChat);
+          activeChatId = newId;
+        }
+        activeChat.turns.push({
+          query: query,
+          response: data,
+          timestamp: Date.now(),
+        });
+        activeChat.updatedAt = Date.now();
+        persistChats();
+        renderSidebarChats();
+      }
     } catch (err) {
       console.error("Chat request failed:", err);
       const loader = document.getElementById(loaderId);
@@ -638,197 +629,22 @@ document.addEventListener("DOMContentLoaded", () => {
       `;
       chatMessages.appendChild(errRow);
     } finally {
-      btnSend.disabled = false;
+      updateChatLimitUI(getActiveChat());
       chatMessages.scrollTop = chatMessages.scrollHeight;
     }
-  });
-
-  // PDF Upload
-  btnUpload.addEventListener("click", async () => {
-    if (!pdfUpload.files.length) {
-      ingestStatus.textContent = "Select PDF files first.";
-      ingestStatus.className = "helper-text error";
-      return;
-    }
-
-    const formData = new FormData();
-    for (let i = 0; i < pdfUpload.files.length; i++) {
-      formData.append("files", pdfUpload.files[i]);
-    }
-
-    ingestStatus.textContent = "Uploading PDF files...";
-    ingestStatus.className = "helper-text";
-
-    try {
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      ingestStatus.textContent = `Uploaded ${data.saved_count || data.count || 0} file(s). Ready to index.`;
-      ingestStatus.className = "helper-text ok";
-      pdfUpload.value = "";
-      checkStatus();
-    } catch (err) {
-      console.error("Upload failed:", err);
-      ingestStatus.textContent = "Upload could not be completed. Please try again.";
-      ingestStatus.className = "helper-text error";
-    }
-  });
-
-  // Index Documents
-  btnIndex.addEventListener("click", async () => {
-    const mode = getActiveMode();
-    ingestStatus.textContent = `Running ${mode} indexing pipeline...`;
-    ingestStatus.className = "helper-text";
-    btnIndex.disabled = true;
-
-    try {
-      const formData = new FormData();
-      formData.append("mode", mode);
-
-      const res = await fetch(`/api/index?mode=${mode}`, {
-        method: "POST",
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (data.error) {
-        console.error("Indexing error:", data.error);
-        ingestStatus.textContent = getSafeErrorMessage(data.error, "Indexing could not be completed. Check server logs.");
-        ingestStatus.className = "helper-text error";
-      } else {
-        ingestStatus.textContent = data.message || "Indexing complete.";
-        ingestStatus.className = "helper-text ok";
-      }
-      checkStatus();
-    } catch (err) {
-      console.error("Indexing request failed:", err);
-      ingestStatus.textContent = "Indexing could not be completed. Please try again.";
-      ingestStatus.className = "helper-text error";
-    } finally {
-      btnIndex.disabled = false;
-    }
-  });
-
-  // Load Evaluation History
-  async function loadEvaluationHistory() {
-    try {
-      const res = await fetch("/api/evaluation/history");
-      const data = await res.json();
-      evalHistory = data.history || [];
-
-      // Populate available vector store chunk counts for LlamaParse and PyPDF
-      if (data.chunk_counts) {
-        if (evalChunksLlama) {
-          const lp = Number(data.chunk_counts.llamaparse ?? 0);
-          evalChunksLlama.textContent = Number.isFinite(lp) ? lp.toLocaleString() : "--";
-        }
-        if (evalChunksPypdf) {
-          const pp = Number(data.chunk_counts.pypdf ?? 0);
-          evalChunksPypdf.textContent = Number.isFinite(pp) ? pp.toLocaleString() : "--";
-        }
-      }
-
-      // Calculate Avg Latency across all chat queries (without requiring eval toggle), once > 3 queries exist
-      const serverLatencies = Array.isArray(data.latencies)
-        ? data.latencies.filter((v) => typeof v === "number" && !isNaN(v))
-        : [];
-      const localLatencies = getSavedHistory()
-        .map((turn) => turn?.response?.latency_ms)
-        .filter((v) => typeof v === "number" && !isNaN(v));
-      const allLatencies = serverLatencies.length >= localLatencies.length
-        ? serverLatencies
-        : localLatencies;
-
-      metricAvgLatency.textContent = allLatencies.length > 3
-        ? `${(allLatencies.reduce((acc, v) => acc + v, 0) / allLatencies.length / 1000).toFixed(2)}s`
-        : "--s";
-
-      if (!evalHistory.length) {
-        metricAvgFaith.textContent = "--%";
-        metricAvgRel.textContent = "--%";
-        metricAvgUtil.textContent = "--%";
-        metricTotalEval.textContent = "0";
-        evalHistoryList.innerHTML = `<p class="empty-state">No queries evaluated yet. Enable 'Run live RAGAS evaluation' in the sidebar to score responses.</p>`;
-        return;
-      }
-
-      const total = evalHistory.length;
-      let sumFaith = 0, sumRel = 0, sumUtil = 0;
-      let validFaith = 0, validRel = 0, validUtil = 0;
-
-      evalHistory.forEach((item) => {
-        if (typeof item.faithfulness === "number" && !isNaN(item.faithfulness)) {
-          sumFaith += item.faithfulness;
-          validFaith++;
-        }
-        if (typeof item.answer_relevancy === "number" && !isNaN(item.answer_relevancy)) {
-          sumRel += item.answer_relevancy;
-          validRel++;
-        }
-        if (typeof item.context_utilization === "number" && !isNaN(item.context_utilization)) {
-          sumUtil += item.context_utilization;
-          validUtil++;
-        }
-      });
-
-      metricAvgFaith.textContent = validFaith > 0 ? `${Math.round((sumFaith / validFaith) * 100)}%` : "--%";
-      metricAvgRel.textContent = validRel > 0 ? `${Math.round((sumRel / validRel) * 100)}%` : "--%";
-      metricAvgUtil.textContent = validUtil > 0 ? `${Math.round((sumUtil / validUtil) * 100)}%` : "--%";
-      metricTotalEval.textContent = total;
-
-      evalHistoryList.innerHTML = evalHistory
-        .slice()
-        .reverse()
-        .map((entry) => {
-          let pBadge = "";
-          if (entry.provider === "groq") {
-            pBadge = `<span class="provider-pill groq">Groq</span>`;
-          } else if (entry.provider === "nvidia") {
-            pBadge = `<span class="provider-pill nvidia">NVIDIA</span>`;
-          }
-          return `
-            <div class="eval-history-card">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px;">
-                <div class="eval-query-text" style="margin-bottom:0;">${escapeHtml(entry.query || "Query")}</div>
-                ${pBadge}
-              </div>
-              <div class="eval-scores-row">
-                <span>Faithfulness: ${entry.faithfulness !== undefined ? Math.round(entry.faithfulness * 100) + "%" : "--"}</span>
-                <span>Relevancy: ${entry.answer_relevancy !== undefined ? Math.round(entry.answer_relevancy * 100) + "%" : "--"}</span>
-                <span>Context: ${entry.context_utilization !== undefined ? Math.round(entry.context_utilization * 100) + "%" : "--"}</span>
-                <span>Latency: ${entry.latency_ms || "--"}ms</span>
-              </div>
-            </div>
-          `;
-        })
-        .join("");
-    } catch (err) {
-      console.error("Error loading evaluation metrics:", err);
-      evalHistoryList.innerHTML = `<p class="empty-state">Unable to load evaluation metrics right now.</p>`;
-    }
   }
 
-  // Load Reviewer Briefing
-  async function loadReviewerBriefing() {
-    reviewerText.textContent = "Scanning telemetry logs, failover events, and unindexed documents...";
-    try {
-      const res = await fetch("/api/reviewer/briefing");
-      const data = await res.json();
+  chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitQuery(userInput.value);
+  });
 
-      if (data.telemetry) {
-        rev503.textContent = data.telemetry.http_503_count || 0;
-        revTimeouts.textContent = data.telemetry.timeout_count || 0;
-        revGroq.textContent = data.telemetry.groq_failover_count || 0;
-      }
-      if (data.corpus) {
-        revUnindexed.textContent = data.corpus.unindexed_markdown || 0;
-      }
-
-      reviewerText.textContent = data.briefing || "No telemetry briefing available.";
-    } catch (err) {
-      console.error("Failed to load reviewer briefing:", err);
-      reviewerText.textContent = "Unable to load reviewer briefing right now.";
-    }
-  }
-
-  btnRefreshReviewer.addEventListener("click", loadReviewerBriefing);
+  starterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (userInput.disabled) return;
+      userInput.value = btn.dataset.query || "";
+      userInput.dispatchEvent(new Event("input"));
+      userInput.focus();
+    });
+  });
 });
